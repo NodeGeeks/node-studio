@@ -1,0 +1,88 @@
+import type { NodeGraph, PrimitiveGenerator, PrinterProfile } from '@nodestudio/shared';
+import type { GeometryNotice, MeshBounds } from './mesh.js';
+
+export interface FeatureFloor {
+  /** Smallest in-plane feature, millimetres. */
+  minXyMm: number;
+  /** Smallest vertical feature, millimetres. */
+  minZMm: number;
+}
+
+function roundMm(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Smallest feature the viewport will warn about.
+ * FDM uses a 2 × nozzle wall on every axis.
+ * MSLA uses one XY pixel and the minimum layer height, and does not read the nozzle.
+ */
+export function featureFloor(profile: PrinterProfile): FeatureFloor {
+  if (profile.kinematics === 'MSLA') {
+    return {
+      minXyMm: roundMm(profile.xyResolutionMicrons / 1000),
+      minZMm: roundMm(profile.minLayerHeightMm),
+    };
+  }
+  const wall = roundMm(2 * profile.nozzleDiameterMm);
+  return { minXyMm: wall, minZMm: wall };
+}
+
+function primitiveSpan(primitive: PrimitiveGenerator): { xy: number; z: number } {
+  switch (primitive.kind) {
+    case 'box':
+      return { xy: Math.min(primitive.widthMm, primitive.depthMm), z: primitive.heightMm };
+    case 'cylinder':
+      return { xy: primitive.radiusMm * 2, z: primitive.heightMm };
+    case 'sphere':
+      return { xy: primitive.radiusMm * 2, z: primitive.radiusMm * 2 };
+    case 'cone': {
+      const radii = [primitive.bottomRadiusMm, primitive.topRadiusMm].filter((radius) => radius > 0);
+      return { xy: Math.min(...radii) * 2, z: primitive.heightMm };
+    }
+    case 'torus':
+      return { xy: primitive.tubeRadiusMm * 2, z: primitive.tubeRadiusMm * 2 };
+  }
+}
+
+/** Warn when an authored primitive is below the active process. This does not change the mesh. */
+export function featureNotices(graph: NodeGraph, profile: PrinterProfile): GeometryNotice[] {
+  const floor = featureFloor(profile);
+  const notices: GeometryNotice[] = [];
+  for (const node of graph.nodes) {
+    if (node.type !== 'BasePrimitive') continue;
+    const span = primitiveSpan(node.primitive);
+    if (span.xy >= floor.minXyMm - 1e-6 && span.z >= floor.minZMm - 1e-6) continue;
+    const name = node.name ?? node.id;
+    const message =
+      profile.kinematics === 'MSLA'
+        ? `${name} is below the MSLA floor (${floor.minXyMm} mm XY from ${profile.xyResolutionMicrons} µm, ${floor.minZMm} mm Z).`
+        : `${name} is below the FDM wall floor (${floor.minXyMm} mm, 2 × ${profile.nozzleDiameterMm} mm nozzle).`;
+    notices.push({ code: 'feature-below-process', nodeId: node.id, message });
+  }
+  return notices;
+}
+
+/**
+ * The bed is centered on XY and starts at Z = 0.
+ * The same `buildVolumeMm` box is the FDM bed and the MSLA vat.
+ */
+export function bedNotices(bounds: MeshBounds, profile: PrinterProfile): GeometryNotice[] {
+  const { x, y, z } = profile.buildVolumeMm;
+  const eps = 0.05;
+  const outside =
+    bounds.min.x < -x / 2 - eps ||
+    bounds.max.x > x / 2 + eps ||
+    bounds.min.y < -y / 2 - eps ||
+    bounds.max.y > y / 2 + eps ||
+    bounds.min.z < -eps ||
+    bounds.max.z > z + eps;
+  if (!outside) return [];
+  const kind = profile.kinematics === 'MSLA' ? 'MSLA bed' : 'FDM bed';
+  return [
+    {
+      code: 'outside-bed',
+      message: `Mesh extends past the ${kind} (${x} × ${y} × ${z} mm).`,
+    },
+  ];
+}
