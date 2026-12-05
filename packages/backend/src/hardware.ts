@@ -1,0 +1,46 @@
+import type { PrinterProfile } from '@nodestudio/shared';
+
+/** Millimetre values stored on the graph are rounded to 0.001 mm. */
+export function roundMm(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Printable wall thickness for this machine.
+ * The design rule is `2 * nozzleDiameterMm`.
+ */
+export function minimumWallThicknessMm(profile: PrinterProfile): number {
+  return roundMm(2 * profile.nozzleDiameterMm);
+}
+
+export interface AlignmentPins {
+  pinDiameterMm: number;
+  pinLengthMm: number;
+  pinClearanceMm: number;
+}
+
+/**
+ * Pin size for an `AutoSplitWithPins` node on this printer.
+ * Diameter stays below every build-volume axis and at least the minimum wall.
+ */
+export function alignmentPins(profile: PrinterProfile): AlignmentPins {
+  const minWall = minimumWallThicknessMm(profile);
+  const minAxis = Math.min(profile.buildVolumeMm.x, profile.buildVolumeMm.y, profile.buildVolumeMm.z);
+  const maxDiameter = Math.min(25, minAxis * 0.45);
+  let pinDiameterMm = roundMm(Math.min(Math.max(minWall, 3), maxDiameter));
+  if (pinDiameterMm >= minAxis) {
+    pinDiameterMm = roundMm(minAxis / 2);
+  }
+  if (pinDiameterMm <= 0) {
+    pinDiameterMm = roundMm(Math.min(0.1, minAxis / 2));
+  }
+
+  const pinLengthMm = roundMm(Math.min(80, minAxis * 0.25, Math.max(8, pinDiameterMm * 2)));
+  const pinClearanceMm = roundMm(Math.min(profile.clearanceToleranceMm, 2, pinDiameterMm / 2));
+
+  return {
+    pinDiameterMm,
+    pinLengthMm: pinLengthMm > 0 ? pinLengthMm : pinDiameterMm,
+    pinClearanceMm: pinClearanceMm >= 0 ? pinClearanceMm : 0,
+  };
+}

@@ -1,10 +1,10 @@
 # NodeStudio
 
-Monorepo for the NodeStudio design app and its AWS backend. This tree contains Phase 1 (shared contracts) and Phase 2 (CDK infrastructure).
+Monorepo for the NodeStudio design app and its AWS backend. This tree contains Phase 1 (shared contracts), Phase 2 (CDK infrastructure), and Phase 3 (Bedrock design handlers).
 
 ```text
 packages/shared/    Zod schemas and inferred types
-packages/backend/   Lambda entry files (compile-only stubs, no Bedrock calls)
+packages/backend/   Lambda handlers for chat, generate, and job reads
 packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 ```
 
@@ -45,4 +45,10 @@ Model ids, max tokens, and the bucket name are injected into Lambda environment 
 npm run synth -w @nodestudio/infra -- -c chatModelId=anthropic.claude-sonnet-4-6 -c generateModelId=amazon.nova-2-lite-v1:0 -c maxTokens=4096
 ```
 
-Phases 3–5 (Bedrock handlers, Electron, and streaming chat) are not implemented. The Lambda files only exist so the CDK stack can bundle and synth.
+## Backend
+
+`POST /v1/design/chat` calls Bedrock `ConverseStream` and returns `text/event-stream` tokens. `POST /v1/design/generate` calls `Converse` with a NodeGraph tool schema, then clamps wall thickness to `2 * nozzleDiameterMm` and adds `AutoSplitWithPins` when the part exceeds `buildVolumeMm`. `GET /v1/design/jobs/{jobId}` reads the job item (`PK: USER#<id>`, `SK: JOB#<id>`).
+
+The Bedrock client is constructed from the Lambda environment. Model ids are not secrets. Unit tests pass a fake `BedrockRuntimeClient` and do not call AWS.
+
+Phases 4–5 (Electron, the 3D viewport, and the node editor) are not implemented.

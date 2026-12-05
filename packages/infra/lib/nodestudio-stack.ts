@@ -29,7 +29,7 @@ const PREFIX = {
  *
  * DynamoDB items use PK `USER#<cognito sub>` and SK `SESSION#<id>` or `JOB#<id>`.
  * S3 holds `snapshots/`, `references/`, `artifacts/` (stl and 3mf), and `tmp/`
- * (lifecycle expiration). Lambda handlers are compile-only stubs.
+ * (lifecycle expiration). Lambda handlers call Bedrock through an injectable client.
  */
 export class NodeStudioStack extends cdk.Stack {
   public constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -167,21 +167,21 @@ export class NodeStudioStack extends cdk.Stack {
 
     const chatFn = this.addHandler('ChatHandler', {
       entry: path.join(HANDLERS, 'chat.ts'),
-      description: 'POST /v1/design/chat stub. Does not call Bedrock.',
+      description: 'POST /v1/design/chat. Streams a Bedrock Converse reply as SSE.',
       timeout: cdk.Duration.seconds(29),
       memorySize: 512,
       environment,
     });
     const generateFn = this.addHandler('GenerateHandler', {
       entry: path.join(HANDLERS, 'generate.ts'),
-      description: 'POST /v1/design/generate stub. Does not call Bedrock.',
+      description: 'POST /v1/design/generate. Returns a printer-bounded NodeGraph.',
       timeout: cdk.Duration.seconds(29),
       memorySize: 512,
       environment,
     });
     const jobFn = this.addHandler('GetJobHandler', {
       entry: path.join(HANDLERS, 'get-job.ts'),
-      description: 'GET /v1/design/jobs/{jobId} stub. Does not call Bedrock.',
+      description: 'GET /v1/design/jobs/{jobId}. Reads job state from DynamoDB.',
       timeout: cdk.Duration.seconds(10),
       memorySize: 256,
       environment,
@@ -317,6 +317,10 @@ export class NodeStudioStack extends cdk.Stack {
         sourceMap: true,
         minify: false,
         forceDockerBundling: false,
+        // Bundle the Bedrock, DynamoDB, and S3 clients with the handler.
+        // The default external list omits every @aws-sdk import, and the
+        // Node.js 22 runtime copy is not pinned to this package version.
+        externalModules: [],
       },
     });
   }
