@@ -2,13 +2,25 @@
   "name": "@nodestudio/backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Lambda entry files for the NodeStudio design API. Phase 2 stubs do not call Bedrock.",
+  "type": "module",
+  "description": "Lambda handlers for the NodeStudio design API. Bedrock calls go through an injectable client.",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build -w @nodestudio/shared && tsx --test src/design.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
+    "@aws-sdk/client-dynamodb": "^3.1185.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/lib-dynamodb": "^3.1185.0",
+    "@nodestudio/shared": "^0.1.0",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
     "typescript": "~5.9.2"
   }
 }

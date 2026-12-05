@@ -2,15 +2,15 @@
   "name": "node-studio",
   "version": "0.0.0",
   "private": true,
-  "description": "NodeStudio monorepo: shared contracts, Lambda stubs, and AWS CDK infrastructure.",
+  "description": "NodeStudio monorepo: shared contracts, Bedrock Lambda handlers, and AWS CDK infrastructure.",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test -w @nodestudio/shared",
-    "synth": "npm run synth -w @nodestudio/infra",
-    "build": "npm run build --workspaces --if-present"
+    "typecheck": "npm run build -w @nodestudio/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @nodestudio/shared && npm run test --workspaces --if-present",
+    "synth": "npm run build -w @nodestudio/shared && npm run synth -w @nodestudio/infra",
+    "build": "npm run build -w @nodestudio/shared && npm run build -w @nodestudio/backend && npm run build -w @nodestudio/infra"
   },
   "engines": {
     "node": ">=22"

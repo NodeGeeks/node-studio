@@ -30,10 +30,7 @@ export const designChatRequestSchema = z
   })
   .strict();
 
-/**
- * JSON payload of one SSE `data:` line from `POST /v1/design/chat`.
- * Phase 2 does not stream these events; the contract is here for the client.
- */
+/** JSON payload of one SSE `data:` line from `POST /v1/design/chat`. */
 export const designChatStreamEventSchema = z.discriminatedUnion('type', [
   z
     .object({
