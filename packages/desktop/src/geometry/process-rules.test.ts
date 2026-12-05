@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { nodeGraphSchema, printerProfileSchema, type PrinterProfile } from '@nodestudio/shared';
-import { bedNotices, featureFloor, featureNotices } from './process-rules.js';
+import { bedNotices, featureFloor, featureNotices, suggestedPins } from './process-rules.js';
 import { defaultFdmProfile, defaultMslaProfile } from '../profiles.js';
 
 const thinGraph = nodeGraphSchema.parse({
@@ -56,5 +56,16 @@ describe('process rules', () => {
     };
     assert.equal(bedNotices(wide, defaultFdmProfile).length, 0);
     assert.match(bedNotices(wide, defaultMslaProfile)[0]?.message ?? '', /MSLA bed/);
+  });
+
+  it('sizes alignment pins from the nozzle on FDM and from the pixel on MSLA', () => {
+    const fdm = suggestedPins(defaultFdmProfile);
+    assert.ok(fdm.pinDiameterMm >= featureFloor(defaultFdmProfile).minXyMm);
+
+    const resin = mslaWithNozzle(2.5, 35);
+    const pins = suggestedPins(resin);
+    assert.ok(pins.pinDiameterMm < resin.nozzleDiameterMm);
+    assert.ok(pins.pinDiameterMm < 2 * resin.nozzleDiameterMm);
+    assert.ok(pins.pinDiameterMm < Math.min(resin.buildVolumeMm.x, resin.buildVolumeMm.y, resin.buildVolumeMm.z));
   });
 });

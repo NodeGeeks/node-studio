@@ -1,10 +1,10 @@
 # NodeStudio
 
-Monorepo for the NodeStudio design app and its AWS backend. This tree contains Phase 1 (shared contracts), Phase 2 (CDK infrastructure), Phase 3 (Bedrock design handlers), and Phase 4 (Electron desktop and 3D viewport).
+Monorepo for the NodeStudio design app and its AWS backend. This tree contains shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and design co-pilot).
 
 ```text
 packages/shared/    Zod schemas and inferred types
-packages/desktop/   Electron, React, and the manifold viewport
+packages/desktop/   Electron, React, node canvas, and the manifold viewport
 packages/backend/   Lambda handlers for chat, generate, and job reads
 packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 ```
@@ -19,7 +19,7 @@ npm test
 npm run synth
 ```
 
-`npm run dev` opens the Electron desktop app. It needs a display. The window is the Phase 4 UI: a printer bed for FDM and MSLA, a manifold mesh, and save/export dialogs. It does not call AWS.
+`npm run dev` opens the Electron desktop app. It needs a display. With no stack outputs configured, the window runs in local bypass: the node canvas, FDM and MSLA beds, and a local co-pilot mock. It does not call AWS.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
@@ -57,25 +57,35 @@ The Bedrock client is constructed from the Lambda environment. Model ids are not
 
 ## Desktop
 
-`packages/desktop` is the Phase 4 Electron app (`contextIsolation: true`, `nodeIntegration: false`). From the repo root:
+`packages/desktop` is the Electron app (`contextIsolation: true`, `nodeIntegration: false`). From the repo root, before any AWS deploy:
 
 ```bash
 npm install
 npm run dev
 ```
 
-The window opens a Vite + React renderer. The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`, plus a mesh compiled from the sample (or a loaded) `NodeGraph` with `manifold-3d` WASM.
+No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM or MSLA profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog.
+
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`.
 
 Local defaults, one per kinematics:
 
-- **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings use a 2 × nozzle wall.
-- **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
+- **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and the co-pilot use a 2 × nozzle wall.
+- **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and the co-pilot use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
 
 Switching FDM / MSLA restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place.
+
+To call a deployed stack, copy `packages/desktop/nodestudio.config.example.json` to `nodestudio.config.json` in the working directory (or the Electron userData directory) and fill in the CloudFormation outputs:
+
+- `UserPoolId`
+- `UserPoolClientId`
+- `ApiEndpointUrl`
+
+Add `CognitoDomain`, the hosted UI prefix (for example `nodestudio-<account-id>`). That prefix is not a stack output and it is not a secret. Do not add a client secret. The app client is public. **Sign in** opens the Cognito hosted UI with PKCE and the redirect `nodestudio://auth/callback`. The ID token authorizes `POST /v1/design/chat` (SSE) and `POST /v1/design/generate`. The same values can be set with `NODESTUDIO_USER_POOL_ID`, `NODESTUDIO_USER_POOL_CLIENT_ID`, `NODESTUDIO_API_ENDPOINT_URL`, and `NODESTUDIO_COGNITO_DOMAIN`.
+
+**Use local bypass** stays available when outputs are present, so the canvas and export still run if sign-in is not set up. Tokens are encrypted with `safeStorage` when the OS provides it.
 
 File actions go through `window.nodeStudioAPI`:
 
 - Save and open `.nodestudio` (printer profile + node graph JSON)
 - Export `.stl` or `.3mf` by writing the compiled mesh bytes
-
-Phase 5 (node canvas, Cognito, and the streaming chat sidebar) is not in this app.

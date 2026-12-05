@@ -86,3 +86,28 @@ export function bedNotices(bounds: MeshBounds, profile: PrinterProfile): Geometr
     },
   ];
 }
+
+export interface SuggestedPins {
+  pinDiameterMm: number;
+  pinLengthMm: number;
+  pinClearanceMm: number;
+}
+
+/**
+ * Alignment pins for a new `AutoSplitWithPins` node.
+ * FDM starts from the nozzle wall. MSLA starts from the pixel pitch and does not read the nozzle.
+ */
+export function suggestedPins(profile: PrinterProfile): SuggestedPins {
+  const floor = featureFloor(profile);
+  const minAxis = Math.min(profile.buildVolumeMm.x, profile.buildVolumeMm.y, profile.buildVolumeMm.z);
+  const preferred = profile.kinematics === 'MSLA' ? Math.max(floor.minXyMm, 1.2) : Math.max(floor.minXyMm, 3);
+  let pinDiameterMm = roundMm(Math.min(8, preferred, minAxis * 0.45));
+  if (!(pinDiameterMm > 0) || pinDiameterMm >= minAxis) {
+    pinDiameterMm = roundMm(Math.min(minAxis / 2, 8));
+  }
+  let pinLengthMm = roundMm(Math.min(12, minAxis * 0.25, Math.max(pinDiameterMm * 2, floor.minZMm)));
+  if (!(pinLengthMm > 0)) pinLengthMm = roundMm(Math.min(1, minAxis / 2));
+  let pinClearanceMm = roundMm(Math.min(profile.clearanceToleranceMm, 2, pinDiameterMm / 2));
+  if (pinClearanceMm < 0) pinClearanceMm = 0;
+  return { pinDiameterMm, pinLengthMm, pinClearanceMm };
+}

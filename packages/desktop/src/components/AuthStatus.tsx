@@ -1,0 +1,75 @@
+import type { DesktopConfig } from '../node-studio-api';
+import type { StoredSession } from '../auth/session';
+
+function Chip({ children, onClick, disabled }: { children: string; onClick?: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function AuthStatus({
+  config,
+  bypass,
+  session,
+  error,
+  onSignIn,
+  onSignOut,
+  onBypass,
+  onLeaveBypass,
+}: {
+  config: DesktopConfig;
+  bypass: boolean;
+  session: StoredSession | null;
+  error: string | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onBypass: () => void;
+  onLeaveBypass: () => void;
+}) {
+  const local = config.api === 'mock' || bypass;
+  const mode = local ? 'local-bypass' : session ? 'signed-in' : 'signed-out';
+  const bypassTitle =
+    config.notice ??
+    'Local bypass is on. Sign-in is skipped and the co-pilot stays on this computer.';
+
+  return (
+    <div className="flex max-w-xl flex-wrap items-center gap-2" data-auth-mode={mode}>
+      {mode === 'local-bypass' ? (
+        <>
+          <span
+            className="rounded border border-[#c4a36a] px-2 py-1 text-xs font-semibold tracking-wide text-[#c4a36a]"
+            title={bypassTitle}
+          >
+            Local bypass
+          </span>
+          {config.api === 'live' ? <Chip onClick={onLeaveBypass}>Use AWS sign-in</Chip> : null}
+        </>
+      ) : null}
+      {mode === 'signed-in' ? (
+        <>
+          <span className="text-xs text-[#b3a89a]">{session?.email ?? 'Signed in'}</span>
+          <Chip onClick={onSignOut}>Sign out</Chip>
+        </>
+      ) : null}
+      {mode === 'signed-out' ? (
+        <>
+          <Chip onClick={onSignIn} disabled={config.signIn !== 'pkce'}>
+            Sign in
+          </Chip>
+          <Chip onClick={onBypass}>Use local bypass</Chip>
+        </>
+      ) : null}
+      {error ? <span className="text-xs text-[#e07a5f]">{error}</span> : null}
+      {!error && config.notice && mode !== 'signed-in' ? (
+        <span className="text-xs text-[#b3a89a]">{config.notice}</span>
+      ) : null}
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ dist/
 out/
 cdk.out/
 cdk.context.json
+nodestudio.config.json
 *.tsbuildinfo
 *.log
 .DS_Store
