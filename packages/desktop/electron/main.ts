@@ -4,16 +4,20 @@ import {
   dialog,
   ipcMain,
   safeStorage,
+  shell,
   type OpenDialogOptions,
   type SaveDialogOptions,
   type WebContents,
 } from 'electron';
-import { writeFile, readFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configFromEnv, mergePublicConfig, resolveDesktopConfig } from '../src/auth/config';
+import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
 import { ipcChannels } from '../src/node-studio-api';
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
+const PROTOCOL = 'nodestudio';
 
 // Opt in to software WebGL when the GPU process cannot start.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
@@ -25,12 +29,16 @@ function preloadPath(): string {
   return join(moduleDir, '../preload/index.cjs');
 }
 
+function sessionPath(): string {
+  return join(app.getPath('userData'), 'auth-session.bin');
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 640,
+    width: 1560,
+    height: 980,
+    minWidth: 1100,
+    minHeight: 720,
     show: false,
     backgroundColor: '#14120f',
     title: 'NodeStudio',
@@ -88,6 +96,35 @@ function asBytes(value: unknown): Uint8Array | null {
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
   return null;
+}
+
+async function readOptionalJson(filePath: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, 'utf8')) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function loadDesktopConfig() {
+  const cwdConfig = await readOptionalJson(join(process.cwd(), 'nodestudio.config.json'));
+  const userConfig = await readOptionalJson(join(app.getPath('userData'), 'nodestudio.config.json'));
+  return resolveDesktopConfig(mergePublicConfig(cwdConfig, userConfig, configFromEnv(process.env)));
+}
+
+function extractProtocolUrl(argv: readonly string[]): string | undefined {
+  return argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
+}
+
+let queuedAuthUrl = extractProtocolUrl(process.argv);
+
+function broadcastAuthUrl(url: string): void {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win || win.webContents.isLoading()) {
+    queuedAuthUrl = url;
+    return;
+  }
+  win.webContents.send(ipcChannels.authCallback, url);
 }
 
 function registerIpc(): void {
@@ -182,16 +219,109 @@ function registerIpc(): void {
     if (!safeStorage.isEncryptionAvailable()) return null;
     return safeStorage.decryptString(Buffer.from(cipherText, 'base64'));
   });
+
+  ipcMain.handle(ipcChannels.getConfig, () => loadDesktopConfig());
+
+  ipcMain.handle(ipcChannels.openExternal, async (_event, url: unknown) => {
+    if (typeof url !== 'string' || !isCognitoHostedUrl(url)) {
+      throw new Error('Refusing to open a URL that is not the Cognito hosted UI.');
+    }
+    await shell.openExternal(url);
+  });
+
+  ipcMain.handle(ipcChannels.exchangeToken, async (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('Token exchange payload is missing.');
+    const tokenUrl = 'tokenUrl' in payload ? payload.tokenUrl : undefined;
+    const body = 'body' in payload ? payload.body : undefined;
+    if (typeof tokenUrl !== 'string' || typeof body !== 'string') {
+      throw new Error('Token exchange payload is invalid.');
+    }
+    assertTokenExchange(tokenUrl, body);
+    const response = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body,
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Cognito token endpoint returned ${response.status}.`);
+    try {
+      return (await response.json()) as unknown;
+    } catch {
+      throw new Error('Cognito token endpoint did not return JSON.');
+    }
+  });
+
+  ipcMain.handle(ipcChannels.readSession, async () => {
+    try {
+      const cipher = await readFile(sessionPath(), 'utf8');
+      if (!safeStorage.isEncryptionAvailable()) return null;
+      return safeStorage.decryptString(Buffer.from(cipher, 'base64'));
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle(ipcChannels.writeSession, async (_event, plainText: unknown) => {
+    if (typeof plainText !== 'string' || plainText.length === 0 || plainText.length > secretByteLimit) {
+      throw new Error('Session must be a string under 64 KB.');
+    }
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    const cipher = safeStorage.encryptString(plainText).toString('base64');
+    await writeFile(sessionPath(), cipher, 'utf8');
+    return true;
+  });
+
+  ipcMain.handle(ipcChannels.clearSession, async () => {
+    await rm(sessionPath(), { force: true });
+  });
 }
 
-app.whenReady().then(() => {
-  registerIpc();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
-});
+try {
+  if (process.defaultApp) {
+    const entry = process.argv[1];
+    if (entry) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [entry]);
+  } else {
+    app.setAsDefaultProtocolClient(PROTOCOL);
+  }
+} catch {
+  console.error('NodeStudio could not register the nodestudio:// protocol.');
+}
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+const hasLock = app.requestSingleInstanceLock();
+if (!hasLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const url = extractProtocolUrl(argv);
+    if (url) broadcastAuthUrl(url);
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    broadcastAuthUrl(url);
+  });
+
+  app.whenReady().then(() => {
+    registerIpc();
+    void loadDesktopConfig().then((config) => {
+      console.log(config.api === 'mock' ? 'NodeStudio design API: local mock' : 'NodeStudio design API: configured');
+    });
+    const win = createWindow();
+    win.webContents.on('did-finish-load', () => {
+      if (!queuedAuthUrl) return;
+      win.webContents.send(ipcChannels.authCallback, queuedAuthUrl);
+      queuedAuthUrl = undefined;
+    });
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

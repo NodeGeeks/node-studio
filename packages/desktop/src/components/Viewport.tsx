@@ -96,7 +96,7 @@ export function Viewport({
   const outside = notices.some((notice) => notice.code === 'outside-bed');
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-[#14120f]">
+    <div className="relative h-full min-h-0 w-full bg-[#14120f]">
       <Canvas camera={{ position: [160, 150, 180], fov: 40, near: 0.1, far: 8000 }} gl={{ antialias: true }}>
         <color attach="background" args={['#14120f']} />
         <ambientLight intensity={0.55} />

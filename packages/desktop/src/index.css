@@ -21,3 +21,22 @@ input {
 input[type='number'] {
   font-variant-numeric: tabular-nums;
 }
+
+input[type='range'] {
+  accent-color: #c4a36a;
+}
+
+.nodestudio-flow {
+  background: #14120f;
+}
+
+.nodestudio-flow .react-flow__controls-button {
+  background: #1c1915;
+  border-bottom-color: #3a342c;
+  fill: #f4efe6;
+}
+
+.nodestudio-flow .react-flow__attribution {
+  background: transparent;
+  color: #b3a89a;
+}
