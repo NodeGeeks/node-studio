@@ -7,7 +7,7 @@ import type {
   PrinterProfile,
 } from '@nodestudio/shared';
 import { nodeGraphSchema } from '@nodestudio/shared';
-import { alignmentPins, minimumWallThicknessMm, roundMm } from '../hardware.js';
+import { alignmentPins, featureFloor, roundMm, type FeatureFloor } from '../hardware.js';
 
 interface Aabb {
   minX: number;
@@ -27,21 +27,22 @@ interface Vec3 {
 /**
  * Make a model-emitted graph printable on the active printer.
  *
- * Thin features are clamped up to `2 * nozzleDiameterMm`.
- * Parts whose bounding box exceeds `buildVolumeMm` keep their size and gain an
- * `AutoSplitWithPins` node (alignment pins, clearance from the profile).
+ * FDM thin features are clamped up to `2 * nozzleDiameterMm`.
+ * MSLA features are clamped to one XY pixel and the minimum layer height, not the nozzle.
+ * Parts whose bounding box exceeds `buildVolumeMm` (the bed or the resin vat) keep
+ * their size and gain an `AutoSplitWithPins` node.
  * Positions, split limits, and dimensional constraints that fall outside the
- * volume are clamped back onto the bed.
+ * volume are clamped back onto the machine.
  * Difference tools grow by `clearanceToleranceMm` so mating parts have a gap.
  */
 export function repairNodeGraph(graph: NodeGraph, profile: PrinterProfile): NodeGraph {
   const next = structuredClone(graph) as NodeGraph;
-  const minWall = minimumWallThicknessMm(profile);
+  const floor = featureFloor(profile);
   const used = new Set<string>([...next.nodes.map((node) => node.id), ...next.edges.map((edge) => edge.id)]);
 
   for (const node of next.nodes) {
     if (node.type === 'BasePrimitive') {
-      enforceFeatureSize(node.primitive, minWall);
+      enforceFeatureSize(node.primitive, floor);
     }
   }
 
@@ -49,10 +50,10 @@ export function repairNodeGraph(graph: NodeGraph, profile: PrinterProfile): Node
 
   for (const node of next.nodes) {
     if (node.type === 'BasePrimitive' && node.primitive.kind === 'torus') {
-      separateTorus(node.primitive, minWall);
+      separateTorus(node.primitive, floor);
     }
     if (node.type === 'DimensionalConstraint') {
-      clampConstraint(node, profile, minWall);
+      clampConstraint(node, profile, floor);
     }
     if (node.type === 'AutoSplitWithPins') {
       clampSplit(node, profile);
@@ -87,33 +88,34 @@ export function repairNodeGraph(graph: NodeGraph, profile: PrinterProfile): Node
   return parsed.data;
 }
 
-function enforceFeatureSize(primitive: PrimitiveGenerator, minWall: number): void {
-  const minRadius = roundMm(minWall / 2);
+function enforceFeatureSize(primitive: PrimitiveGenerator, floor: FeatureFloor): void {
+  const minPlanRadius = roundMm(floor.minXyMm / 2);
+  const minSectionRadius = roundMm(Math.max(floor.minXyMm, floor.minZMm) / 2);
   const raise = (value: number, minimum: number): number => (value + 1e-9 < minimum ? roundMm(minimum) : value);
 
   switch (primitive.kind) {
     case 'box':
-      primitive.widthMm = raise(primitive.widthMm, minWall);
-      primitive.depthMm = raise(primitive.depthMm, minWall);
-      primitive.heightMm = raise(primitive.heightMm, minWall);
+      primitive.widthMm = raise(primitive.widthMm, floor.minXyMm);
+      primitive.depthMm = raise(primitive.depthMm, floor.minXyMm);
+      primitive.heightMm = raise(primitive.heightMm, floor.minZMm);
       break;
     case 'cylinder':
-      primitive.radiusMm = raise(primitive.radiusMm, minRadius);
-      primitive.heightMm = raise(primitive.heightMm, minWall);
+      primitive.radiusMm = raise(primitive.radiusMm, minPlanRadius);
+      primitive.heightMm = raise(primitive.heightMm, floor.minZMm);
       break;
     case 'sphere':
-      primitive.radiusMm = raise(primitive.radiusMm, minRadius);
+      primitive.radiusMm = raise(primitive.radiusMm, minSectionRadius);
       break;
     case 'cone':
-      primitive.bottomRadiusMm = raise(primitive.bottomRadiusMm, minRadius);
-      primitive.heightMm = raise(primitive.heightMm, minWall);
+      primitive.bottomRadiusMm = raise(primitive.bottomRadiusMm, minPlanRadius);
+      primitive.heightMm = raise(primitive.heightMm, floor.minZMm);
       if (primitive.topRadiusMm > 0) {
-        primitive.topRadiusMm = raise(primitive.topRadiusMm, minRadius);
+        primitive.topRadiusMm = raise(primitive.topRadiusMm, minPlanRadius);
       }
       break;
     case 'torus':
-      primitive.tubeRadiusMm = raise(primitive.tubeRadiusMm, minRadius);
-      separateTorus(primitive, minWall);
+      primitive.tubeRadiusMm = raise(primitive.tubeRadiusMm, minSectionRadius);
+      separateTorus(primitive, floor);
       break;
     default: {
       const unreachable: never = primitive;
@@ -122,9 +124,10 @@ function enforceFeatureSize(primitive: PrimitiveGenerator, minWall: number): voi
   }
 }
 
-function separateTorus(primitive: Extract<PrimitiveGenerator, { kind: 'torus' }>, minWall: number): void {
+function separateTorus(primitive: Extract<PrimitiveGenerator, { kind: 'torus' }>, floor: FeatureFloor): void {
+  const gap = roundMm(Math.max(floor.minXyMm, floor.minZMm));
   if (primitive.tubeRadiusMm >= primitive.majorRadiusMm) {
-    primitive.majorRadiusMm = roundMm(Math.min(5_000, primitive.tubeRadiusMm + minWall));
+    primitive.majorRadiusMm = roundMm(Math.min(5_000, primitive.tubeRadiusMm + gap));
   }
 }
 
@@ -187,14 +190,34 @@ function expandPrimitive(primitive: PrimitiveGenerator, clearanceMm: number): vo
 function clampConstraint(
   node: Extract<GraphNode, { type: 'DimensionalConstraint' }>,
   profile: PrinterProfile,
-  minWall: number,
+  floor: FeatureFloor,
 ): void {
   const cap = axisCap(node.axis, profile.buildVolumeMm);
-  const floor = node.axis === 'radius' ? roundMm(minWall / 2) : minWall;
+  const minimum = axisFloor(node.axis, floor);
   let value = node.valueMm;
   if (value > cap) value = cap;
-  if ((node.relation === 'eq' || node.relation === 'min') && value < floor) value = Math.min(cap, floor);
+  if ((node.relation === 'eq' || node.relation === 'min') && value < minimum) value = Math.min(cap, minimum);
   node.valueMm = roundMm(value);
+}
+
+function axisFloor(axis: ConstraintAxis, floor: FeatureFloor): number {
+  switch (axis) {
+    case 'radius':
+      return roundMm(floor.minXyMm / 2);
+    case 'z':
+    case 'height':
+      return floor.minZMm;
+    case 'x':
+    case 'y':
+    case 'width':
+    case 'depth':
+    case 'diameter':
+      return floor.minXyMm;
+    default: {
+      const unreachable: never = axis;
+      return unreachable;
+    }
+  }
 }
 
 function axisCap(axis: ConstraintAxis, volume: BuildVolumeMm): number {

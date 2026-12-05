@@ -39,6 +39,20 @@ const ender: PrinterProfile = {
   clearanceToleranceMm: 0.2,
 };
 
+/** Resin vat. nozzleDiameterMm is present on the contract but must not set wall thickness. */
+const resin: PrinterProfile = {
+  id: 'photon-mono',
+  name: 'Photon Mono',
+  kinematics: 'MSLA',
+  buildVolumeMm: { x: 130, y: 80, z: 165 },
+  nozzleDiameterMm: 0.4,
+  minLayerHeightMm: 0.05,
+  maxLayerHeightMm: 0.1,
+  xyResolutionMicrons: 50,
+  materialType: 'Standard Resin',
+  clearanceToleranceMm: 0.15,
+};
+
 interface SentCommands {
   stream: ConverseStreamCommand[];
   converse: ConverseCommand[];
@@ -163,6 +177,22 @@ describe('system prompt', () => {
   it('scales the wall rule with the nozzle', () => {
     const prompt = buildSystemPrompt({ ...ender, nozzleDiameterMm: 0.6, maxLayerHeightMm: 0.4 });
     assert.match(prompt, /Minimum wall thickness is 1\.2 mm \(2 x nozzle diameter 0\.6 mm\)/);
+  });
+
+  it('uses vat volume, pixel pitch, and layer height for MSLA', () => {
+    const prompt = buildSystemPrompt(resin);
+    assert.match(prompt, /Photon Mono/);
+    assert.match(prompt, /Kinematics: MSLA/);
+    assert.match(prompt, /130 x 80 x 165/);
+    assert.match(prompt, /Do not require a nozzle and do not apply a nozzle-based wall thickness/);
+    assert.match(prompt, /In-plane features must be at least 0\.05 mm \(50 microns, one pixel\)/);
+    assert.match(prompt, /Vertical features must be at least 0\.05 mm/);
+    assert.match(prompt, /Slice layers between 0\.05 mm and 0\.1 mm/);
+    assert.match(prompt, /resin vat volume of 130 x 80 x 165 mm/);
+    assert.match(prompt, /AutoSplitWithPins/);
+    assert.match(prompt, /Mechanical clearance offset for mating parts is 0\.15 mm/);
+    assert.doesNotMatch(prompt, /2 x nozzle diameter/);
+    assert.doesNotMatch(prompt, /Minimum wall thickness/);
   });
 });
 
@@ -449,5 +479,95 @@ describe('hardware repair', () => {
       assert.equal(hole.primitive.radiusMm, 3.2);
     }
     assert.equal(base.primitive.kind === 'box' ? base.primitive.widthMm : 0, 30);
+  });
+});
+
+describe('MSLA hardware rules', () => {
+  it('does not apply nozzle wall thickness and splits parts larger than the vat', async () => {
+    const { runtime, sent } = runtimeWith({
+      converse: toolResponse({
+        nodes: [
+          {
+            id: 'tray',
+            type: 'BasePrimitive',
+            primitive: { kind: 'box', widthMm: 200, depthMm: 40, heightMm: 0.2 },
+          },
+        ],
+        edges: [],
+      }),
+    });
+
+    const result = await handleGenerate(
+      post({ printerProfile: resin, prompt: 'A 200mm resin tray' }),
+      runtime,
+    );
+
+    const prompt = systemText(sent.converse[0]!);
+    assert.match(prompt, /Kinematics: MSLA/);
+    assert.match(prompt, /50 microns/);
+    assert.doesNotMatch(prompt, /2 x nozzle diameter/);
+
+    const body = designGenerateResponseSchema.parse(JSON.parse(result.body));
+    assert.equal(body.status, 'succeeded');
+    const graph = nodeGraphSchema.parse(body.nodeGraph);
+    const tray = box(graph, 'tray');
+    assert.equal(tray.primitive.kind, 'box');
+    if (tray.primitive.kind === 'box') {
+      assert.equal(tray.primitive.widthMm, 200);
+      assert.equal(tray.primitive.heightMm, 0.2);
+      assert.ok(tray.primitive.heightMm < 2 * resin.nozzleDiameterMm);
+    }
+    const split = graph.nodes.find((node) => node.type === 'AutoSplitWithPins');
+    assert.ok(split && split.type === 'AutoSplitWithPins');
+    if (split?.type === 'AutoSplitWithPins') {
+      assert.deepEqual(split.maxSizeMm, resin.buildVolumeMm);
+      assert.equal(split.pinClearanceMm, resin.clearanceToleranceMm);
+    }
+  });
+
+  it('clamps in-plane features to one pixel and height to the minimum layer', () => {
+    const repaired = repairNodeGraph(
+      nodeGraphSchema.parse({
+        nodes: [
+          {
+            id: 'detail',
+            type: 'BasePrimitive',
+            primitive: { kind: 'box', widthMm: 0.02, depthMm: 10, heightMm: 0.02 },
+          },
+        ],
+        edges: [],
+      }),
+      resin,
+    );
+    const detail = box(repaired, 'detail');
+    assert.equal(detail.primitive.kind, 'box');
+    if (detail.primitive.kind === 'box') {
+      assert.equal(detail.primitive.widthMm, 0.05);
+      assert.equal(detail.primitive.depthMm, 10);
+      assert.equal(detail.primitive.heightMm, 0.05);
+    }
+    assert.equal(repaired.nodes.some((node) => node.type === 'AutoSplitWithPins'), false);
+  });
+
+  it('expands mating cuts by the resin clearance', () => {
+    const repaired = repairNodeGraph(
+      nodeGraphSchema.parse({
+        nodes: [
+          { id: 'base', type: 'BasePrimitive', primitive: { kind: 'box', widthMm: 20, depthMm: 20, heightMm: 8 } },
+          { id: 'hole', type: 'BasePrimitive', primitive: { kind: 'cylinder', radiusMm: 3, heightMm: 8 } },
+          { id: 'cut', type: 'Boolean', operation: 'difference' },
+        ],
+        edges: [
+          { id: 'e1', source: 'base', target: 'cut', targetHandle: 'a' },
+          { id: 'e2', source: 'hole', target: 'cut', targetHandle: 'b' },
+        ],
+      }),
+      resin,
+    );
+    const hole = repaired.nodes.find((node) => node.id === 'hole');
+    assert.ok(hole && hole.type === 'BasePrimitive' && hole.primitive.kind === 'cylinder');
+    if (hole?.type === 'BasePrimitive' && hole.primitive.kind === 'cylinder') {
+      assert.equal(hole.primitive.radiusMm, 3.15);
+    }
   });
 });

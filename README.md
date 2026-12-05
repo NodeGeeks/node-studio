@@ -47,7 +47,7 @@ npm run synth -w @nodestudio/infra -- -c chatModelId=anthropic.claude-sonnet-4-6
 
 ## Backend
 
-`POST /v1/design/chat` calls Bedrock `ConverseStream` and returns `text/event-stream` tokens. `POST /v1/design/generate` calls `Converse` with a NodeGraph tool schema, then clamps wall thickness to `2 * nozzleDiameterMm` and adds `AutoSplitWithPins` when the part exceeds `buildVolumeMm`. `GET /v1/design/jobs/{jobId}` reads the job item (`PK: USER#<id>`, `SK: JOB#<id>`).
+`POST /v1/design/chat` calls Bedrock `ConverseStream` and returns `text/event-stream` tokens. `POST /v1/design/generate` calls `Converse` with a NodeGraph tool schema, then repairs the graph for the active kinematics. FDM clamps wall thickness to `2 * nozzleDiameterMm`. MSLA uses XY resolution and layer height instead of a nozzle wall. Both apply `clearanceToleranceMm` and add `AutoSplitWithPins` when the part exceeds `buildVolumeMm`. `GET /v1/design/jobs/{jobId}` reads the job item (`PK: USER#<id>`, `SK: JOB#<id>`).
 
 The Bedrock client is constructed from the Lambda environment. Model ids are not secrets. Unit tests pass a fake `BedrockRuntimeClient` and do not call AWS.
 
