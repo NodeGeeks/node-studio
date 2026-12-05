@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Electron desktop app: node canvas, design co-pilot, printer bed, and mesh export.",
+  "description": "Electron desktop app: node canvas, Meshy, printer bed, and mesh export.",
   "main": "./out/main/index.cjs",
   "scripts": {
     "dev": "npm run build -w @nodestudio/shared && electron-vite dev",

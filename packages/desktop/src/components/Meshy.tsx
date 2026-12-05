@@ -13,7 +13,7 @@ interface TranscriptItem {
   content: string;
 }
 
-export function Copilot({
+export function Meshy({
   profile,
   client,
   disabled,
@@ -156,7 +156,7 @@ export function Copilot({
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-[#3a342c] bg-[#1c1915]">
       <div className="border-b border-[#3a342c] px-3 py-3">
-        <h2 className="text-sm font-semibold tracking-wide">Design co-pilot</h2>
+        <h2 className="text-sm font-semibold tracking-wide">Meshy</h2>
         <p className="mt-1 text-xs text-[#c4a36a]" data-design-mode={client.mode}>
           {modeLabel}
         </p>
@@ -166,8 +166,8 @@ export function Copilot({
         {messages.length === 0 ? (
           <p className="text-xs leading-relaxed text-[#b3a89a]">
             {resin
-              ? 'Describe a resin part. Generate Model on Plate builds a graph for this vat.'
-              : 'Describe a part. Generate Model on Plate builds a graph for this bed.'}
+              ? 'Describe a resin part to Meshy. Generate Model on Plate builds a graph for this vat.'
+              : 'Describe a part to Meshy. Generate Model on Plate builds a graph for this bed.'}
           </p>
         ) : null}
         {messages.map((message, index) => (
@@ -191,8 +191,8 @@ export function Copilot({
       >
         <textarea
           className="h-20 w-full resize-none rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
-          placeholder={resin ? 'Ask about a resin part…' : 'Ask about an FDM part…'}
-          aria-label="Design message"
+          placeholder={resin ? 'Ask Meshy about a resin part…' : 'Ask Meshy about an FDM part…'}
+          aria-label="Message to Meshy"
           value={draft}
           disabled={disabled || busy}
           onChange={(event) => setDraft(event.target.value)}
