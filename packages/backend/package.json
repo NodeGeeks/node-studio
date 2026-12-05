@@ -1,0 +1,14 @@
+{
+  "name": "@nodestudio/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lambda entry files for the NodeStudio design API. Phase 2 stubs do not call Bedrock.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.2"
+  }
+}
