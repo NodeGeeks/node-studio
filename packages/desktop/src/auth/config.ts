@@ -103,7 +103,7 @@ export function resolveDesktopConfig(raw: unknown): DesktopConfig {
       api: 'mock',
       signIn: 'unavailable',
       notice:
-        'Local bypass. No stack outputs are configured, so sign-in is skipped and the co-pilot uses a local mock.',
+        'Local bypass. No stack outputs are configured, so sign-in is skipped and Meshy uses a local mock.',
     };
   }
   if (!outputs.CognitoDomain) {

@@ -37,7 +37,7 @@ export function AuthStatus({
   const mode = local ? 'local-bypass' : session ? 'signed-in' : 'signed-out';
   const bypassTitle =
     config.notice ??
-    'Local bypass is on. Sign-in is skipped and the co-pilot stays on this computer.';
+    'Local bypass is on. Sign-in is skipped and Meshy stays on this computer.';
 
   return (
     <div className="flex max-w-xl flex-wrap items-center gap-2" data-auth-mode={mode}>

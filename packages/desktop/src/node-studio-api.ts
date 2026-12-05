@@ -51,7 +51,7 @@ export interface StackOutputsConfig {
 
 export interface DesktopConfig {
   outputs: StackOutputsConfig | null;
-  /** `mock` is the local co-pilot. `live` calls the configured API. */
+  /** `mock` runs Meshy on this computer. `live` calls the configured API. */
   api: 'live' | 'mock';
   /** PKCE can start only when the hosted UI prefix is present. */
   signIn: 'pkce' | 'unavailable';

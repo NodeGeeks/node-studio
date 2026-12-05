@@ -3,7 +3,7 @@ import type { Kinematics, NodeGraph, PrinterProfile } from '@nodestudio/shared';
 import { printerProfileSchema } from '@nodestudio/shared';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
-import { Copilot } from './components/Copilot';
+import { Meshy } from './components/Meshy';
 import { NodeCanvas } from './components/NodeCanvas';
 import { PrinterPanel } from './components/PrinterPanel';
 import { Viewport } from './components/Viewport';
@@ -225,7 +225,7 @@ export function App() {
       {fileError ? <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#e07a5f]">{fileError}</p> : null}
       {!api ? (
         <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]">
-          File dialogs and Cognito sign-in run in the Electron window (`npm run dev`). The co-pilot still uses the local mock.
+          File dialogs and Cognito sign-in run in the Electron window (`npm run dev`). Meshy still uses the local mock.
         </p>
       ) : null}
       <div className="flex min-h-0 flex-1">
@@ -254,7 +254,7 @@ export function App() {
             <NodeCanvas graph={graph} profile={profile} onChange={setGraph} />
           </div>
         </div>
-        <Copilot
+        <Meshy
           profile={profile}
           client={client}
           disabled={!auth.ready}

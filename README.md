@@ -1,6 +1,6 @@
 # NodeStudio
 
-Monorepo for the NodeStudio design app and its AWS backend. This tree contains shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and design co-pilot).
+Monorepo for the NodeStudio design app and its AWS backend. This tree contains shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
 
 ```text
 packages/shared/    Zod schemas and inferred types
@@ -19,7 +19,7 @@ npm test
 npm run synth
 ```
 
-`npm run dev` opens the Electron desktop app. It needs a display. With no stack outputs configured, the window runs in local bypass: the node canvas, FDM and MSLA beds, and a local co-pilot mock. It does not call AWS.
+`npm run dev` opens the Electron desktop app. It needs a display. With no stack outputs configured, the window runs in local bypass: the node canvas, FDM and MSLA beds, and a local Meshy mock. It does not call AWS.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
@@ -70,8 +70,8 @@ The 3D view is a print bed whose grid and volume cage match the active `buildVol
 
 Local defaults, one per kinematics:
 
-- **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and the co-pilot use a 2 × nozzle wall.
-- **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and the co-pilot use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
+- **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and Meshy use a 2 × nozzle wall.
+- **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and Meshy use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
 
 Switching FDM / MSLA restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place.
 
