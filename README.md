@@ -1,9 +1,10 @@
 # NodeStudio
 
-Monorepo for the NodeStudio design app and its AWS backend. This tree contains Phase 1 (shared contracts), Phase 2 (CDK infrastructure), and Phase 3 (Bedrock design handlers).
+Monorepo for the NodeStudio design app and its AWS backend. This tree contains Phase 1 (shared contracts), Phase 2 (CDK infrastructure), Phase 3 (Bedrock design handlers), and Phase 4 (Electron desktop and 3D viewport).
 
 ```text
 packages/shared/    Zod schemas and inferred types
+packages/desktop/   Electron, React, and the manifold viewport
 packages/backend/   Lambda handlers for chat, generate, and job reads
 packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 ```
@@ -12,10 +13,13 @@ packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 
 ```bash
 npm install
+npm run dev
 npm run typecheck
 npm test
 npm run synth
 ```
+
+`npm run dev` opens the Electron desktop app. It needs a display. The window is the Phase 4 UI: a printer bed for FDM and MSLA, a manifold mesh, and save/export dialogs. It does not call AWS.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
@@ -51,4 +55,27 @@ npm run synth -w @nodestudio/infra -- -c chatModelId=anthropic.claude-sonnet-4-6
 
 The Bedrock client is constructed from the Lambda environment. Model ids are not secrets. Unit tests pass a fake `BedrockRuntimeClient` and do not call AWS.
 
-Phases 4–5 (Electron, the 3D viewport, and the node editor) are not implemented.
+## Desktop
+
+`packages/desktop` is the Phase 4 Electron app (`contextIsolation: true`, `nodeIntegration: false`). From the repo root:
+
+```bash
+npm install
+npm run dev
+```
+
+The window opens a Vite + React renderer. The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`, plus a mesh compiled from the sample (or a loaded) `NodeGraph` with `manifold-3d` WASM.
+
+Local defaults, one per kinematics:
+
+- **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings use a 2 × nozzle wall.
+- **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
+
+Switching FDM / MSLA restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place.
+
+File actions go through `window.nodeStudioAPI`:
+
+- Save and open `.nodestudio` (printer profile + node graph JSON)
+- Export `.stl` or `.3mf` by writing the compiled mesh bytes
+
+Phase 5 (node canvas, Cognito, and the streaming chat sidebar) is not in this app.
