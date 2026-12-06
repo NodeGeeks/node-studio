@@ -1,10 +1,13 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   ipcChannels,
+  type ExportGcodeRequest,
   type ExportMeshRequest,
   type NodeStudioAPI,
+  type SliceMeshRequest,
   type TokenExchangeRequest,
 } from '../src/node-studio-api';
+import type { PrinterAddress } from '../src/printer/moonraker';
 
 function meshBytes(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -19,6 +22,15 @@ const api: NodeStudioAPI = {
       bytes: meshBytes(request.bytes),
       suggestedName: request.suggestedName,
     }),
+  exportGcode: (request: ExportGcodeRequest) => ipcRenderer.invoke(ipcChannels.exportGcode, request),
+  sliceMesh: (request: SliceMeshRequest) =>
+    ipcRenderer.invoke(ipcChannels.sliceMesh, {
+      bytes: meshBytes(request.bytes),
+      profile: request.profile,
+    }),
+  readMachine: () => ipcRenderer.invoke(ipcChannels.readMachine),
+  writeMachine: (contents) => ipcRenderer.invoke(ipcChannels.writeMachine, contents),
+  queryPrinter: (address: PrinterAddress) => ipcRenderer.invoke(ipcChannels.queryPrinter, address),
   secureStore: {
     available: () => ipcRenderer.invoke(ipcChannels.secureAvailable),
     encrypt: (plainText) => ipcRenderer.invoke(ipcChannels.secureEncrypt, plainText),

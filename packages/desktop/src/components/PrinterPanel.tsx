@@ -1,6 +1,18 @@
-import type { Kinematics, PrinterProfile } from '@nodestudio/shared';
+import type { AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
 import { printerProfileSchema } from '@nodestudio/shared';
+import type { PrinterLink } from '../machine-state';
+import type { PrinterMonitorState } from '../printer/moonraker';
 import { featureFloor } from '../geometry/process-rules';
+import {
+  activeProfile,
+  duplicateActive,
+  removeProfile,
+  replaceActive,
+  selectKinematics,
+  selectProfile,
+  type ProfileLibrary,
+} from '../profiles';
+import { PrinterMonitor } from './PrinterMonitor';
 
 function Field({
   label,
@@ -20,13 +32,13 @@ function Field({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="mb-1 flex items-baseline justify-between text-xs tracking-wide text-[#b3a89a]">
         <span className="uppercase">{label}</span>
         <span>{unit}</span>
       </span>
       <input
-        className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+        className="w-full min-w-0 rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-[#f4efe6] outline-none focus:border-[#c4a36a]"
         type="number"
         min={min}
         max={max}
@@ -42,19 +54,58 @@ function Field({
   );
 }
 
+const motionOptions: Array<{ id: AxisMotion; label: string }> = [
+  { id: 'belt', label: 'Belt' },
+  { id: 'leadScrew', label: 'Lead screw' },
+  { id: 'ballScrew', label: 'Ball screw' },
+];
+
+function motionLabel(motion: AxisMotion): string {
+  return motionOptions.find((option) => option.id === motion)?.label ?? motion;
+}
+
+function axisSummary(profile: PrinterProfile): string {
+  return (['x', 'y', 'z'] as const)
+    .map((axis) => {
+      const drive = profile.axes[axis];
+      const pitch = drive.motion === 'belt' || drive.pitchMm === undefined ? '' : ` ${drive.pitchMm} mm`;
+      return `${axis.toUpperCase()} ${motionLabel(drive.motion).toLowerCase()}${pitch}`;
+    })
+    .join(' · ');
+}
+
 export function PrinterPanel({
-  profile,
+  library,
+  onLibrary,
   error,
-  onChange,
   onInvalid,
-  onKinematics,
+  canSlice,
+  slicing,
+  sliceNote,
+  onSlice,
+  link,
+  onLink,
+  monitor,
+  watching,
+  onConnect,
+  onDisconnect,
 }: {
-  profile: PrinterProfile;
+  library: ProfileLibrary;
+  onLibrary: (library: ProfileLibrary) => void;
   error: string | null;
-  onChange: (profile: PrinterProfile) => void;
   onInvalid: (message: string) => void;
-  onKinematics: (kinematics: Kinematics) => void;
+  canSlice: boolean;
+  slicing: boolean;
+  sliceNote: string | null;
+  onSlice: () => void;
+  link: PrinterLink;
+  onLink: (link: PrinterLink) => void;
+  monitor: PrinterMonitorState;
+  watching: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
 }) {
+  const profile = activeProfile(library);
   const floor = featureFloor(profile);
   const resin = profile.kinematics === 'MSLA';
 
@@ -64,14 +115,68 @@ export function PrinterPanel({
       onInvalid(parsed.error.issues[0]?.message ?? 'Profile is invalid.');
       return;
     }
-    onChange(parsed.data);
+    onInvalid('');
+    onLibrary(replaceActive(library, parsed.data));
+  }
+
+  function setDrive(axis: 'x' | 'y' | 'z', motion: AxisMotion): void {
+    const current = profile.axes[axis];
+    const drive = motion === 'belt' ? { motion } : { motion, pitchMm: current.pitchMm ?? 8 };
+    commit({ ...profile, axes: { ...profile.axes, [axis]: drive } });
   }
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4">
+    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4">
       <div>
         <h2 className="text-sm font-semibold tracking-wide">Printer</h2>
-        <p className="mt-1 text-xs text-[#b3a89a]">{profile.name}</p>
+        <p className="mt-1 text-xs text-[#b3a89a]" data-profile-id={profile.id}>
+          {profile.name}
+        </p>
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Saved profiles</span>
+        <select
+          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          aria-label="Printer profile"
+          value={profile.id}
+          onChange={(event) => onLibrary(selectProfile(library, event.target.value))}
+        >
+          {library.profiles.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name} · {item.kinematics}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Name</span>
+        <input
+          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          aria-label="Profile name"
+          value={profile.name}
+          onChange={(event) => {
+            const name = event.target.value;
+            if (name.trim().length === 0) return;
+            commit({ ...profile, name });
+          }}
+        />
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+          onClick={() => onLibrary(duplicateActive(library, `profile-${crypto.randomUUID()}`))}
+        >
+          Save as new
+        </button>
+        <button
+          type="button"
+          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] disabled:opacity-40"
+          disabled={library.profiles.length < 2}
+          onClick={() => onLibrary(removeProfile(library, profile.id))}
+        >
+          Delete
+        </button>
       </div>
       <div className="grid grid-cols-2 gap-1 rounded border border-[#3a342c] p-1" role="group" aria-label="Kinematics">
         {(['FDM', 'MSLA'] as const).map((kinematics) => {
@@ -82,14 +187,14 @@ export function PrinterPanel({
               type="button"
               aria-pressed={active}
               className={`rounded px-2 py-1.5 text-sm ${active ? (kinematics === 'MSLA' ? 'bg-[#1a333c] text-[#7ad7e2]' : 'bg-[#3a2c18] text-[#e39b3a]') : 'text-[#b3a89a]'}`}
-              onClick={() => onKinematics(kinematics)}
+              onClick={() => onLibrary(selectKinematics(library, kinematics))}
             >
               {kinematics}
             </button>
           );
         })}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid min-w-0 grid-cols-3 gap-2">
         <Field
           label="X"
           unit="mm"
@@ -118,6 +223,48 @@ export function PrinterPanel({
           onChange={(z) => commit({ ...profile, buildVolumeMm: { ...profile.buildVolumeMm, z } })}
         />
       </div>
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Axis drives</h3>
+        <p className="text-xs leading-relaxed text-[#b3a89a]">{axisSummary(profile)}</p>
+        {(['x', 'y', 'z'] as const).map((axis) => {
+          const drive = profile.axes[axis];
+          return (
+            <div key={axis} className="grid min-w-0 grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{axis} motion</span>
+                <select
+                  className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                  aria-label={`${axis.toUpperCase()} motion`}
+                  value={drive.motion}
+                  onChange={(event) => setDrive(axis, event.target.value as AxisMotion)}
+                >
+                  {motionOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {drive.motion === 'belt' ? (
+                <p className="self-end pb-2 text-xs text-[#b3a89a]">Belt, no pitch</p>
+              ) : (
+                <Field
+                  label={`${axis.toUpperCase()} pitch`}
+                  unit="mm/rev"
+                  min={0.5}
+                  max={100}
+                  step={0.5}
+                  value={drive.pitchMm ?? 8}
+                  onChange={(pitchMm) => commit({ ...profile, axes: { ...profile.axes, [axis]: { motion: drive.motion, pitchMm } } })}
+                />
+              )}
+            </div>
+          );
+        })}
+        <p className="text-xs leading-relaxed text-[#b3a89a]">
+          A linear bearing guides the carriage. Pitch is the lead screw or ball screw, in millimetres per revolution.
+        </p>
+      </div>
       {resin ? (
         <Field
           label="XY resolution"
@@ -144,7 +291,36 @@ export function PrinterPanel({
           ? `Resin has no nozzle. In-plane features follow the ${profile.xyResolutionMicrons} µm pixel pitch (${floor.minXyMm} mm). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`
           : `Wall floor is ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`}
       </p>
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Slicer</h3>
+        <button
+          type="button"
+          data-slice
+          className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
+          disabled={!canSlice || slicing}
+          onClick={onSlice}
+        >
+          {slicing ? 'Slicing…' : 'Slice'}
+        </button>
+        {sliceNote ? (
+          <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
+            {sliceNote}
+          </p>
+        ) : (
+          <p className="text-xs leading-relaxed text-[#b3a89a]">
+            Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.
+          </p>
+        )}
+      </div>
       {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
+      <PrinterMonitor
+        link={link}
+        monitor={monitor}
+        watching={watching}
+        onLink={onLink}
+        onConnect={onConnect}
+        onDisconnect={onDisconnect}
+      />
     </aside>
   );
 }

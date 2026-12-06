@@ -123,6 +123,74 @@ describe('printerProfileSchema', () => {
     assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, kinematics: 'SLA' }).success, false);
     assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, extra: true }).success, false);
   });
+
+  it('fills a belt and lead-screw default when axes are omitted', () => {
+    const profile = printerProfileSchema.parse(fdmProfile);
+    assert.deepEqual(profile.axes, {
+      x: { motion: 'belt' },
+      y: { motion: 'belt' },
+      z: { motion: 'leadScrew', pitchMm: 8 },
+    });
+  });
+
+  it('accepts a 1500 mm Z and a ball screw on the gantry', () => {
+    const tall = printerProfileSchema.parse({
+      ...fdmProfile,
+      id: 'tall-gantry',
+      name: 'Tall gantry',
+      buildVolumeMm: { x: 600, y: 600, z: 1500 },
+      nozzleDiameterMm: 0.6,
+      maxLayerHeightMm: 0.4,
+      axes: {
+        x: { motion: 'ballScrew', pitchMm: 20 },
+        y: { motion: 'belt' },
+        z: { motion: 'ballScrew', pitchMm: 10 },
+      },
+    });
+    assert.equal(tall.buildVolumeMm.z, 1500);
+    assert.equal(tall.axes.x.motion, 'ballScrew');
+    assert.equal(tall.axes.x.pitchMm, 20);
+    assert.equal(tall.axes.y.motion, 'belt');
+    assert.equal(tall.axes.y.pitchMm, undefined);
+    assert.equal(tall.axes.z.pitchMm, 10);
+  });
+
+  it('requires pitch on screws and rejects pitch on a belt', () => {
+    assert.equal(
+      printerProfileSchema.safeParse({
+        ...fdmProfile,
+        axes: {
+          x: { motion: 'ballScrew' },
+          y: { motion: 'belt' },
+          z: { motion: 'leadScrew', pitchMm: 8 },
+        },
+      }).success,
+      false,
+    );
+    assert.equal(
+      printerProfileSchema.safeParse({
+        ...fdmProfile,
+        axes: {
+          x: { motion: 'belt', pitchMm: 2 },
+          y: { motion: 'belt' },
+          z: { motion: 'leadScrew', pitchMm: 8 },
+        },
+      }).success,
+      false,
+    );
+    const resin = printerProfileSchema.parse({
+      ...mslaProfile,
+      buildVolumeMm: { x: 200, y: 120, z: 1500 },
+      axes: {
+        x: { motion: 'belt' },
+        y: { motion: 'belt' },
+        z: { motion: 'leadScrew', pitchMm: 4 },
+      },
+    });
+    assert.equal(resin.kinematics, 'MSLA');
+    assert.equal(resin.buildVolumeMm.z, 1500);
+    assert.equal(resin.axes.z.motion, 'leadScrew');
+  });
 });
 
 describe('nodeGraphSchema', () => {

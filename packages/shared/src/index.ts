@@ -8,8 +8,16 @@ export {
 } from './units.js';
 export type { ObjectKey, ResourceId, Vec3Mm } from './units.js';
 
-export { buildVolumeMmSchema, kinematicsSchema, printerProfileSchema } from './printer-profile.js';
-export type { BuildVolumeMm, Kinematics, PrinterProfile } from './printer-profile.js';
+export {
+  axisDriveSchema,
+  axisDrivesSchema,
+  axisMotionSchema,
+  buildVolumeMmSchema,
+  defaultAxisDrives,
+  kinematicsSchema,
+  printerProfileSchema,
+} from './printer-profile.js';
+export type { AxisDrive, AxisDrives, AxisMotion, BuildVolumeMm, Kinematics, PrinterProfile } from './printer-profile.js';
 
 export {
   autoSplitNodeSchema,
