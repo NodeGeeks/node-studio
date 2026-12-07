@@ -76,7 +76,9 @@ The 3D view is a print bed whose grid and volume cage match the active `buildVol
 
 Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and Benchy-style boat, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere.
 
-After **Slice**, the layer slider shows a filled picture of that layer on the bed, next to the toolpath lines.
+After **Slice**, the layer slider shows a filled picture of that layer on the bed, next to the toolpath lines. On an FDM profile the slicer note also gives a time estimate from the axis drives: a belt uses the print speed, a lead screw is slower, and a ball screw can move faster. The tall gantry’s Z ball screw is called out with its 1500 mm of travel. MSLA stays a layer list and does not turn those drives into a nozzle toolpath.
+
+**Overhang** and **Wall thickness** recolor the mesh on the bed. Overhang marks faces past 45° from vertical. Wall thickness uses a 2 × nozzle floor on FDM. On MSLA it uses the XY pixel and the resin layer height, and it does not use the nozzle. Turn a toggle on again to clear it.
 
 **Print** on an FDM profile is speed, hotend temperature, and bed temperature. On an MSLA profile it is the light exposure time. The other process's settings stay hidden. The values are saved with the printer profile.
 

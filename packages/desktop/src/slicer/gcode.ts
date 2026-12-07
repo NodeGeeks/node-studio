@@ -1,4 +1,5 @@
 import type { PrinterProfile } from '@nodestudio/shared';
+import { axisFeeds, segmentFeedMmS, type AxisFeeds } from './axis-motion.js';
 import type { SlicePlan, SlicePoint } from './slice-plan.js';
 
 const filamentDiameterMm = 1.75;
@@ -26,15 +27,18 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
     'G21',
     'G90',
   ];
-  if (plan.kinematics === 'FDM') {
+  const feeds = plan.kinematics === 'FDM' ? axisFeeds(profile) : null;
+  if (plan.kinematics === 'FDM' && feeds) {
     lines.push('M82');
     lines.push(`M104 S${Math.round(profile.hotendTempC)} ; hotend`);
     lines.push(`M140 S${Math.round(profile.bedTempC)} ; bed`);
     lines.push(`; print speed mm/s: ${profile.printSpeedMmS}`);
+    lines.push(
+      `; axis feeds mm/s: X ${feeds.xFeedMmS} ${profile.axes.x.motion}, Y ${feeds.yFeedMmS} ${profile.axes.y.motion}, Z ${feeds.zFeedMmS} ${profile.axes.z.motion}`,
+    );
   } else {
     lines.push(`; exposure seconds: ${profile.exposureTimeS}`);
   }
-  const feed = Math.round(profile.printSpeedMmS * 60);
   let extruded = 0;
   for (const layer of plan.layers) {
     lines.push(`;LAYER:${layer.index}`);
@@ -44,20 +48,26 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
       lines.push(`G0 Z${layer.zMm.toFixed(3)}`);
       continue;
     }
-    lines.push(`G0 Z${layer.zMm.toFixed(3)} F600`);
+    lines.push(`G0 Z${layer.zMm.toFixed(3)} F${zFeed(feeds)}`);
     lines.push(`G0 X${first.x.toFixed(3)} Y${first.y.toFixed(3)} F3000`);
-    if (plan.kinematics === 'MSLA' || !loop) continue;
+    if (plan.kinematics === 'MSLA' || !loop || !feeds) continue;
     for (let index = 1; index < loop.length; index += 1) {
       const previous = loop[index - 1];
       const point = loop[index];
       if (!previous || !point) continue;
       const length = Math.hypot(point.x - previous.x, point.y - previous.y);
       extruded = roundMm(extruded + extrusionMm(length, plan.layerHeightMm, profile.nozzleDiameterMm));
+      const feed = Math.round(segmentFeedMmS(point.x - previous.x, point.y - previous.y, feeds) * 60);
       lines.push(`G1 X${point.x.toFixed(3)} Y${point.y.toFixed(3)} E${extruded.toFixed(5)} F${feed}`);
     }
   }
   lines.push('; end');
   return `${lines.join('\n')}\n`;
+}
+
+function zFeed(feeds: AxisFeeds | null): number {
+  if (!feeds) return 600;
+  return Math.round(feeds.zFeedMmS * 60);
 }
 
 interface Motion {
