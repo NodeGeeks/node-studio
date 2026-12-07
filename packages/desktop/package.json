@@ -9,7 +9,7 @@
     "dev": "npm run build -w @nodestudio/shared && electron-vite dev",
     "build": "npm run build -w @nodestudio/shared && electron-vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "test": "npm run build -w @nodestudio/shared && tsx --test src/geometry/process-rules.test.ts src/geometry/mesh-files.test.ts src/geometry/compile-graph.test.ts src/project-file.test.ts src/profiles.test.ts src/auth/config.test.ts src/auth/pkce.test.ts src/auth/session.test.ts src/design/mock.test.ts src/design/reference-image.test.ts src/graph/edit.test.ts src/slicer/slice-plan.test.ts src/slicer/layer-image.test.ts src/slicer/resin-slice.test.ts src/slicer/axis-motion.test.ts src/geometry/stl.test.ts src/geometry/heatmaps.test.ts src/printer/moonraker.test.ts src/printer/moonraker-print.test.ts src/plate/plate.test.ts"
+    "test": "npm run build -w @nodestudio/shared && tsx --test src/geometry/process-rules.test.ts src/geometry/mesh-files.test.ts src/geometry/compile-graph.test.ts src/project-file.test.ts src/profiles.test.ts src/auth/config.test.ts src/auth/pkce.test.ts src/auth/session.test.ts src/design/mock.test.ts src/design/reference-image.test.ts src/sync/project-sync.test.ts src/graph/edit.test.ts src/slicer/slice-plan.test.ts src/slicer/layer-image.test.ts src/slicer/resin-slice.test.ts src/slicer/axis-motion.test.ts src/geometry/stl.test.ts src/geometry/heatmaps.test.ts src/printer/moonraker.test.ts src/printer/moonraker-print.test.ts src/plate/plate.test.ts"
   },
   "dependencies": {
     "@nodestudio/shared": "^0.1.0",

@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build -w @nodestudio/shared && tsx --test src/design.test.ts"
+    "test": "npm run build -w @nodestudio/shared && tsx --test src/design.test.ts src/projects.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1185.0",

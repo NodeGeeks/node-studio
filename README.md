@@ -19,7 +19,7 @@ npm test
 npm run synth
 ```
 
-`npm run dev` opens the Electron desktop app. It needs a display. With no `nodestudio.config.json`, the header says **Local bypass** and Meshy says **Local mock**. Chat and **Generate Model on Plate** stay on this computer. They do not call AWS.
+`npm run dev` opens the Electron desktop app. It needs a display. With no `nodestudio.config.json`, the header says **Local bypass** and Meshy says **Local mock**. Chat and **Generate Model on Plate** stay on this computer. They do not call AWS. **Save** and **Open** write a `.nodestudio` file on this disk, and the window says projects stay on this computer.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
@@ -30,6 +30,7 @@ npm run synth
 - `PrinterProfile` — FDM or MSLA kinematics, build volume, nozzle, layer heights, XY resolution, material, and clearance
 - `NodeGraph` — nodes and edges for primitive generators, boolean ops, fillets, auto-splitters, and dimensional constraints
 - Design API bodies for `POST /v1/design/chat`, `POST /v1/design/generate` (JSON graph plus an optional S3 presigned URL), and `GET /v1/design/jobs/{jobId}`
+- `POST` and `GET /v1/projects/current` for the signed-in user's project file and STL
 
 ## Infrastructure
 
@@ -99,8 +100,10 @@ Add `CognitoDomain`, the hosted UI prefix (for example `nodestudio-<account-id>`
 
 **Use local bypass** stays available when outputs are present, so the canvas and export still run if sign-in is not set up. Tokens are encrypted with `safeStorage` when the OS provides it.
 
+**Save** and **Open** always use a file on this computer. With no config file, that is the only place a project is stored, and the bar under the header says so. After sign-in, **Save to account** stores the `.nodestudio` project and the current STL under that user's prefix (`snapshots/<user>/project.nodestudio` and `artifacts/<user>/mesh.stl`). **Open from account** loads both. The server chooses the keys. A request cannot name another user's prefix.
+
 File actions go through `window.nodeStudioAPI`:
 
-- Save and open `.nodestudio` (printer profile + node graph JSON)
+- Save and open `.nodestudio` on this computer (printer profile + node graph JSON). A signed-in user can also save and open that file plus the current STL in their assets-bucket prefix.
 - Export `.stl` or `.3mf` by writing the compiled mesh bytes
 - Export `.gcode` from the slicer toolpath, or from the local slice plan when no slicer CLI is installed

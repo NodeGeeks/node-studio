@@ -5,8 +5,10 @@ import {
   designChatStreamEventSchema,
   designGenerateRequestSchema,
   designGenerateResponseSchema,
+  saveProjectRequestSchema,
   designJobPathSchema,
   designJobResponseSchema,
+  loadProjectResponseSchema,
   nodeGraphSchema,
   printerProfileSchema,
   visiblePrintSettings,
@@ -383,6 +385,23 @@ describe('design API contracts', () => {
         referenceImageKeys: ['references/../secret.png'],
       }).success,
       false,
+    );
+    assert.equal(
+      saveProjectRequestSchema.safeParse({
+        project: '{"format":"nodestudio","version":1}',
+        mesh: { format: 'stl', dataBase64: 'c29saWQ=' },
+        projectKey: 'snapshots/other/project.nodestudio',
+      }).success,
+      false,
+    );
+    assert.equal(
+      loadProjectResponseSchema.safeParse({
+        projectKey: 'snapshots/user-1/project.nodestudio',
+        project: '{"format":"nodestudio","version":1}',
+        meshKey: 'artifacts/user-1/mesh.stl',
+        mesh: { format: 'stl', dataBase64: 'c29saWQ=' },
+      }).success,
+      true,
     );
   });
 });
