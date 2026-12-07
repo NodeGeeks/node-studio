@@ -370,7 +370,9 @@ export function PrinterPanel({
           </p>
         ) : (
           <p className="text-xs leading-relaxed text-[#b3a89a]">
-            Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.
+            {resin
+              ? 'Slice the compiled mesh into resin layer images. Each layer uses this profile’s exposure time. The FDM slicer is not called.'
+              : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
           </p>
         )}
       </div>

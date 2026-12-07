@@ -66,7 +66,7 @@ npm run dev
 
 No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM or MSLA profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog. **Export G-code** uses the same save dialog.
 
-**Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA stays a layer plan: resin has no nozzle, so the FDM slicer is not asked to invent one.
+**Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA slices the mesh into layer images and exposes each one for the resin profile’s exposure time. The FDM slicer is not called, and those images are not sent to Moonraker.
 
 Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA.
 
@@ -76,7 +76,7 @@ The 3D view is a print bed whose grid and volume cage match the active `buildVol
 
 Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and Benchy-style boat, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere.
 
-After **Slice**, the layer slider shows a filled picture of that layer on the bed, next to the toolpath lines. On an FDM profile the slicer note also gives a time estimate from the axis drives: a belt uses the print speed, a lead screw is slower, and a ball screw can move faster. The tall gantry’s Z ball screw is called out with its 1500 mm of travel. MSLA stays a layer list and does not turn those drives into a nozzle toolpath.
+After **Slice**, the layer slider shows a filled picture of that layer. On FDM the picture sits next to the toolpath lines, and the slicer note gives a time estimate from the axis drives: a belt uses the print speed, a lead screw is slower, and a ball screw can move faster. The tall gantry’s Z ball screw is called out with its 1500 mm of travel. On MSLA the picture is the resin slice, captioned with that layer’s exposure time, and the filament toolpath is not drawn.
 
 **Overhang** and **Wall thickness** recolor the mesh on the bed. Overhang marks faces past 45° from vertical. Wall thickness uses a 2 × nozzle floor on FDM. On MSLA it uses the XY pixel and the resin layer height, and it does not use the nozzle. Turn a toggle on again to clear it.
 
