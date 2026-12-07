@@ -12,9 +12,13 @@ import {
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { printerProfileSchema } from '@nodestudio/shared';
 import { configFromEnv, mergePublicConfig, resolveDesktopConfig } from '../src/auth/config';
 import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
+import { parseMachineState, serializeMachineState } from '../src/machine-state';
 import { ipcChannels } from '../src/node-studio-api';
+import { parsePrinterAddress, readMoonraker } from '../src/printer/moonraker';
+import { sliceWithSidecar } from './slicer-host';
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL = 'nodestudio';
@@ -200,6 +204,62 @@ function registerIpc(): void {
     const filePath = ensureExtension(result.filePath, format);
     await writeFile(filePath, bytes);
     return { canceled: false, filePath };
+  });
+
+  ipcMain.handle(ipcChannels.exportGcode, async (event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('G-code export payload is missing.');
+    const contents = 'contents' in payload ? payload.contents : undefined;
+    const suggestedName = 'suggestedName' in payload ? payload.suggestedName : undefined;
+    if (typeof contents !== 'string' || contents.length === 0 || contents.length > projectByteLimit) {
+      throw new Error('G-code must be text under 32 MB.');
+    }
+    const result = await saveDialog(event.sender, {
+      title: 'Export G-code',
+      defaultPath: fileStem(suggestedName, 'part.gcode'),
+      filters: [{ name: 'G-code', extensions: ['gcode'] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    const filePath = ensureExtension(result.filePath, 'gcode');
+    await writeFile(filePath, contents, 'utf8');
+    return { canceled: false, filePath };
+  });
+
+  ipcMain.handle(ipcChannels.sliceMesh, async (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('Slice payload is missing.');
+    const rawBytes = 'bytes' in payload ? payload.bytes : undefined;
+    const rawProfile = 'profile' in payload ? payload.profile : undefined;
+    const bytes = asBytes(rawBytes);
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > meshByteLimit) {
+      throw new Error('Slice mesh is empty or larger than 64 MB.');
+    }
+    const profile = printerProfileSchema.safeParse(rawProfile);
+    if (!profile.success) throw new Error(profile.error.issues[0]?.message ?? 'Printer profile is invalid.');
+    return sliceWithSidecar(bytes, profile.data);
+  });
+
+  ipcMain.handle(ipcChannels.readMachine, async () => {
+    return readOptionalJson(join(app.getPath('userData'), 'machine-state.json'));
+  });
+
+  ipcMain.handle(ipcChannels.writeMachine, async (_event, contents: unknown) => {
+    if (typeof contents !== 'string' || contents.length === 0 || contents.length > 1_000_000) {
+      throw new Error('Machine state must be JSON under 1 MB.');
+    }
+    const state = parseMachineState(contents);
+    await writeFile(join(app.getPath('userData'), 'machine-state.json'), serializeMachineState(state), 'utf8');
+  });
+
+  ipcMain.handle(ipcChannels.queryPrinter, async (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) {
+      return { protocol: 'moonraker', connection: 'disconnected', activity: 'idle', progress: null, filename: null, detail: 'Disconnected.' };
+    }
+    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
+    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
+    const address = parsePrinterAddress(host, port);
+    if (!address.ok) {
+      return { protocol: 'moonraker', connection: 'disconnected', activity: 'idle', progress: null, filename: null, detail: address.message };
+    }
+    return readMoonraker(address.address, fetch);
   });
 
   ipcMain.handle(ipcChannels.secureAvailable, () => safeStorage.isEncryptionAvailable());

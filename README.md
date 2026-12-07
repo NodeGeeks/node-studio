@@ -64,11 +64,17 @@ npm install
 npm run dev
 ```
 
-No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM or MSLA profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog.
+No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM or MSLA profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog. **Export G-code** uses the same save dialog.
+
+**Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA stays a layer plan: resin has no nozzle, so the FDM slicer is not asked to invent one.
+
+Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA.
+
+**Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
 
 The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`.
 
-Local defaults, one per kinematics:
+Local defaults:
 
 - **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and Meshy use a 2 × nozzle wall.
 - **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and Meshy use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
@@ -89,3 +95,4 @@ File actions go through `window.nodeStudioAPI`:
 
 - Save and open `.nodestudio` (printer profile + node graph JSON)
 - Export `.stl` or `.3mf` by writing the compiled mesh bytes
+- Export `.gcode` from the slicer toolpath, or from the local slice plan when no slicer CLI is installed

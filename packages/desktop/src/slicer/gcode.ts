@@ -1,0 +1,144 @@
+import type { PrinterProfile } from '@nodestudio/shared';
+import type { SlicePlan, SlicePoint } from './slice-plan.js';
+
+const filamentDiameterMm = 1.75;
+
+function roundMm(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function extrusionMm(length: number, layerHeightMm: number, nozzleDiameterMm: number): number {
+  const bead = nozzleDiameterMm * layerHeightMm * length;
+  const filament = Math.PI * (filamentDiameterMm / 2) ** 2;
+  if (!(filament > 0)) return 0;
+  return bead / filament;
+}
+
+/** Simple perimeter G-code for a local plan. MSLA files list layers and do not extrude. */
+export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
+  const lines = [
+    '; NodeStudio local slice plan',
+    plan.kinematics === 'MSLA'
+      ? '; Resin has no nozzle. This file lists layers and does not extrude.'
+      : '; This is not an OrcaSlicer or PrusaSlicer toolpath.',
+    `; kinematics: ${plan.kinematics}`,
+    `; layer height mm: ${plan.layerHeightMm}`,
+    'G21',
+    'G90',
+  ];
+  if (plan.kinematics === 'FDM') lines.push('M82');
+  let extruded = 0;
+  for (const layer of plan.layers) {
+    lines.push(`;LAYER:${layer.index}`);
+    const loop = layer.loops[0];
+    const first = loop?.[0];
+    if (!first) {
+      lines.push(`G0 Z${layer.zMm.toFixed(3)}`);
+      continue;
+    }
+    lines.push(`G0 Z${layer.zMm.toFixed(3)} F600`);
+    lines.push(`G0 X${first.x.toFixed(3)} Y${first.y.toFixed(3)} F3000`);
+    if (plan.kinematics === 'MSLA' || !loop) continue;
+    for (let index = 1; index < loop.length; index += 1) {
+      const previous = loop[index - 1];
+      const point = loop[index];
+      if (!previous || !point) continue;
+      const length = Math.hypot(point.x - previous.x, point.y - previous.y);
+      extruded = roundMm(extruded + extrusionMm(length, plan.layerHeightMm, profile.nozzleDiameterMm));
+      lines.push(`G1 X${point.x.toFixed(3)} Y${point.y.toFixed(3)} E${extruded.toFixed(5)}`);
+    }
+  }
+  lines.push('; end');
+  return `${lines.join('\n')}\n`;
+}
+
+interface Motion {
+  x?: number;
+  y?: number;
+  z?: number;
+  e?: number;
+}
+
+function motionOf(line: string): { command: 'G0' | 'G1'; words: Motion } | null {
+  const stripped = line.replace(/;.*$/, '').trim();
+  if (!stripped) return null;
+  const match = /^(G0?1|G0?0|G00|G01)\b(.*)$/i.exec(stripped);
+  if (!match) return null;
+  const raw = match[1]?.toUpperCase() ?? '';
+  const kind: 'G0' | 'G1' = raw === 'G0' || raw === 'G00' ? 'G0' : 'G1';
+  const words: Motion = {};
+  for (const part of (match[2] ?? '').trim().split(/\s+/)) {
+    const axis = /^([XYZE])(-?\d+(?:\.\d+)?)$/i.exec(part);
+    if (!axis?.[1] || !axis[2]) continue;
+    const value = Number(axis[2]);
+    if (!Number.isFinite(value)) continue;
+    const key = axis[1].toLowerCase() as keyof Motion;
+    words[key] = value;
+  }
+  return { command: kind, words };
+}
+
+/**
+ * Extrusion moves grouped by Z, or by a `;LAYER:` comment.
+ * Travel moves break the polyline. Coordinates are absolute millimetres.
+ */
+export function parseGcodeLayers(gcode: string): SlicePlan {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  let e = 0;
+  const layers: SlicePlan['layers'] = [];
+  let current: SlicePoint[] = [];
+  let layerIndex = 0;
+
+  function finishLoop(): void {
+    const layer = layers[layers.length - 1];
+    if (current.length > 1 && layer) layer.loops.push(current);
+    current = [];
+  }
+
+  function ensureLayer(nextZ: number, forced: boolean): void {
+    const layer = layers[layers.length - 1];
+    if (!layer || forced || Math.abs(layer.zMm - nextZ) > 1e-4) {
+      finishLoop();
+      layers.push({ index: layerIndex, zMm: roundMm(nextZ), loops: [] });
+      layerIndex += 1;
+    }
+  }
+
+  for (const line of gcode.split(/\r?\n/)) {
+    if (/;\s*LAYER(?:_CHANGE)?:/i.test(line)) {
+      const tagged = /;\s*LAYER:\s*(-?\d+(?:\.\d+)?)/i.exec(line);
+      if (tagged?.[1]) layerIndex = Number(tagged[1]);
+      ensureLayer(z, true);
+      continue;
+    }
+    const motion = motionOf(line);
+    if (!motion) continue;
+    const nextX = motion.words.x ?? x;
+    const nextY = motion.words.y ?? y;
+    const nextZ = motion.words.z ?? z;
+    const nextE = motion.words.e ?? e;
+    const extruding = motion.command === 'G1' && motion.words.e !== undefined && nextE > e + 1e-6;
+    if (extruding) {
+      ensureLayer(nextZ, false);
+      if (current.length === 0) current.push({ x: roundMm(x), y: roundMm(y) });
+      current.push({ x: roundMm(nextX), y: roundMm(nextY) });
+    } else if (motion.words.x !== undefined || motion.words.y !== undefined || motion.words.z !== undefined) {
+      finishLoop();
+    }
+    x = nextX;
+    y = nextY;
+    z = nextZ;
+    e = nextE;
+  }
+  finishLoop();
+  const withMoves = layers.filter((layer) => layer.loops.length > 0).map((layer, index) => ({ ...layer, index }));
+  return {
+    source: 'gcode',
+    kinematics: 'FDM',
+    layerHeightMm: withMoves.length > 1 ? roundMm(Math.abs((withMoves[1]?.zMm ?? 0) - (withMoves[0]?.zMm ?? 0))) : (withMoves[0]?.zMm ?? 0),
+    layers: withMoves,
+    note: withMoves.length === 0 ? 'The G-code has no extrusion moves.' : `Slicer toolpath, ${withMoves.length} layers.`,
+  };
+}

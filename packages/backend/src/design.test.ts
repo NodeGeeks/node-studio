@@ -12,6 +12,7 @@ import {
   designGenerateResponseSchema,
   designJobResponseSchema,
   nodeGraphSchema,
+  printerProfileSchema,
   type NodeGraph,
   type PrinterProfile,
 } from '@nodestudio/shared';
@@ -26,7 +27,7 @@ import { buildSystemPrompt } from './prompt/system-prompt.js';
 import type { DesignRuntime } from './runtime.js';
 import { createMemoryStore, sessionRecord, type DesignStore } from './store/design-store.js';
 
-const ender: PrinterProfile = {
+const ender: PrinterProfile = printerProfileSchema.parse({
   id: 'ender-3',
   name: 'Ender 3',
   kinematics: 'FDM',
@@ -37,10 +38,10 @@ const ender: PrinterProfile = {
   xyResolutionMicrons: 100,
   materialType: 'PLA',
   clearanceToleranceMm: 0.2,
-};
+});
 
 /** Resin vat. nozzleDiameterMm is present on the contract but must not set wall thickness. */
-const resin: PrinterProfile = {
+const resin: PrinterProfile = printerProfileSchema.parse({
   id: 'photon-mono',
   name: 'Photon Mono',
   kinematics: 'MSLA',
@@ -51,7 +52,7 @@ const resin: PrinterProfile = {
   xyResolutionMicrons: 50,
   materialType: 'Standard Resin',
   clearanceToleranceMm: 0.15,
-};
+});
 
 interface SentCommands {
   stream: ConverseStreamCommand[];

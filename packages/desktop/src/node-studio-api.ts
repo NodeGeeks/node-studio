@@ -1,8 +1,16 @@
+import type { PrinterProfile } from '@nodestudio/shared';
+import type { PrinterAddress, PrinterMonitorState } from './printer/moonraker';
+
 /** IPC channels shared by the Electron main process and the preload bridge. */
 export const ipcChannels = {
   saveProject: 'project:save',
   loadProject: 'project:load',
   exportMesh: 'mesh:export',
+  exportGcode: 'gcode:export',
+  sliceMesh: 'slice:run',
+  readMachine: 'machine:read',
+  writeMachine: 'machine:write',
+  queryPrinter: 'printer:query',
   secureAvailable: 'secure:available',
   secureEncrypt: 'secure:encrypt',
   secureDecrypt: 'secure:decrypt',
@@ -36,6 +44,25 @@ export interface ExportMeshResult {
   canceled: boolean;
   filePath?: string;
 }
+
+export interface ExportGcodeRequest {
+  contents: string;
+  suggestedName: string;
+}
+
+export interface SliceMeshRequest {
+  bytes: Uint8Array;
+  profile: PrinterProfile;
+}
+
+export interface SliceMeshResult {
+  slicer: 'orca' | 'prusa' | null;
+  gcode: string | null;
+  hint: string | null;
+  error: string | null;
+}
+
+export type { PrinterAddress, PrinterMonitorState };
 
 /**
  * Public stack outputs the desktop app understands.
@@ -71,6 +98,11 @@ export interface NodeStudioAPI {
   saveProject: (contents: string) => Promise<SaveProjectResult>;
   loadProject: () => Promise<LoadProjectResult>;
   exportMesh: (request: ExportMeshRequest) => Promise<ExportMeshResult>;
+  exportGcode: (request: ExportGcodeRequest) => Promise<ExportMeshResult>;
+  sliceMesh: (request: SliceMeshRequest) => Promise<SliceMeshResult>;
+  readMachine: () => Promise<unknown>;
+  writeMachine: (contents: string) => Promise<void>;
+  queryPrinter: (address: PrinterAddress) => Promise<PrinterMonitorState>;
   secureStore: {
     available: () => Promise<boolean>;
     encrypt: (plainText: string) => Promise<string | null>;

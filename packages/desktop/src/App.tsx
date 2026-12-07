@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Kinematics, NodeGraph, PrinterProfile } from '@nodestudio/shared';
-import { printerProfileSchema } from '@nodestudio/shared';
+import type { NodeGraph } from '@nodestudio/shared';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
 import { Meshy } from './components/Meshy';
@@ -12,10 +11,14 @@ import { compileNodeGraph } from './geometry/compile-graph';
 import { meshTo3mf, meshToStl } from './geometry/mesh-files';
 import type { CompiledMesh, GeometryNotice } from './geometry/mesh';
 import { bedNotices, featureNotices } from './geometry/process-rules';
+import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
+import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
 import { parseProject, serializeProject } from './project-file';
-import { defaultProfiles } from './profiles';
+import { activeProfile, replaceActive, type ProfileLibrary } from './profiles';
 import { createSampleGraph } from './sample-graph';
+import { parseGcodeLayers, planToGcode } from './slicer/gcode';
+import { planSlices, type SlicePlan } from './slicer/slice-plan';
 
 function desktopApi(): NodeStudioAPI | null {
   return window.nodeStudioAPI ?? null;
@@ -52,10 +55,25 @@ function ToolbarButton({
   );
 }
 
+const machineStorageKey = 'nodestudio.machine.v1';
+
+interface SliceView {
+  plan: SlicePlan | null;
+  gcode: string | null;
+  busy: boolean;
+  error: string | null;
+  through: number;
+}
+
 export function App() {
   const auth = useAuth();
-  const [profiles, setProfiles] = useState<Record<Kinematics, PrinterProfile>>(defaultProfiles);
-  const [kinematics, setKinematics] = useState<Kinematics>('FDM');
+  const seeded = seedMachineState();
+  const [library, setLibrary] = useState<ProfileLibrary>(seeded.library);
+  const [link, setLink] = useState<PrinterLink>(seeded.link);
+  const [machineReady, setMachineReady] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
+  const [slice, setSlice] = useState<SliceView>({ plan: null, gcode: null, busy: false, error: null, through: 0 });
   const [graph, setGraph] = useState<NodeGraph>(() => createSampleGraph());
   const [compileGraph, setCompileGraph] = useState<NodeGraph>(graph);
   const [label, setLabel] = useState('Sample plate');
@@ -66,8 +84,9 @@ export function App() {
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compiling, setCompiling] = useState(true);
 
-  const profile = profiles[kinematics];
+  const profile = activeProfile(library);
   const api = desktopApi();
+  const meshToken = mesh ? `${mesh.triangleCount}:${mesh.bounds.max.z}` : 'none';
   const localBypass = auth.config.api === 'mock' || auth.bypass;
   const designMode = localBypass ? 'mock' : 'live';
   const client = useMemo(
@@ -111,21 +130,79 @@ export function App() {
     };
   }, [compileGraph]);
 
+  useEffect(() => {
+    let cancel = false;
+    void (async () => {
+      try {
+        const raw = api?.readMachine ? await api.readMachine() : window.localStorage.getItem(machineStorageKey);
+        const parsed = parseMachineState(raw);
+        if (!cancel) {
+          setLibrary(parsed.library);
+          setLink(parsed.link);
+        }
+      } catch {
+        // The seed library stays on screen when the saved file cannot be read.
+      } finally {
+        if (!cancel) setMachineReady(true);
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
+    if (!machineReady) return undefined;
+    const handle = window.setTimeout(() => {
+      const contents = serializeMachineState({ version: 1, library, link });
+      if (api?.writeMachine) {
+        void api.writeMachine(contents).catch((error: unknown) => {
+          setFileError(error instanceof Error ? error.message : String(error));
+        });
+      } else {
+        window.localStorage.setItem(machineStorageKey, contents);
+      }
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [api, library, link, machineReady]);
+
+  useEffect(() => {
+    setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0 });
+  }, [profile.id, meshToken]);
+
+  useEffect(() => {
+    if (!watching) return undefined;
+    let cancel = false;
+    const poll = async (): Promise<void> => {
+      const parsed = parsePrinterAddress(link.host, link.port);
+      if (!parsed.ok) {
+        if (!cancel) setMonitor(disconnectedMonitor(parsed.message));
+        return;
+      }
+      if (!api) {
+        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. Printer status runs in the Electron window.'));
+        return;
+      }
+      try {
+        const next = await api.queryPrinter(parsed.address);
+        if (!cancel) setMonitor(next);
+      } catch {
+        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 4_000);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [api, link.host, link.port, watching]);
+
   const notices = useMemo(() => {
     const printerNotices = [...featureNotices(graph, profile)];
     if (mesh) printerNotices.push(...bedNotices(mesh.bounds, profile));
     return [...compileNotices, ...printerNotices];
   }, [compileNotices, graph, mesh, profile]);
-
-  function updateProfile(next: PrinterProfile): void {
-    const parsed = printerProfileSchema.safeParse(next);
-    if (!parsed.success) {
-      setProfileError(parsed.error.issues[0]?.message ?? 'Profile is invalid.');
-      return;
-    }
-    setProfileError(null);
-    setProfiles((current) => ({ ...current, [parsed.data.kinematics]: parsed.data }));
-  }
 
   async function onSave(): Promise<void> {
     if (!api) return;
@@ -147,8 +224,7 @@ export function App() {
       const result = await api.loadProject();
       if (result.canceled || !result.contents) return;
       const project = parseProject(result.contents);
-      setProfiles((current) => ({ ...current, [project.printerProfile.kinematics]: project.printerProfile }));
-      setKinematics(project.printerProfile.kinematics);
+      setLibrary((current) => replaceActive(current, project.printerProfile));
       setGraph(project.graph);
       setLabel(basename(result.filePath ?? 'project.nodestudio'));
       setProfileError(null);
@@ -170,6 +246,60 @@ export function App() {
       if (!result.canceled) setFileError(null);
     } catch (error) {
       setFileError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function onExportGcode(): Promise<void> {
+    if (!api || !slice.gcode) return;
+    try {
+      const result = await api.exportGcode({
+        contents: slice.gcode,
+        suggestedName: `${fileStem(label)}.gcode`,
+      });
+      if (!result.canceled) setFileError(null);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function onSlice(): Promise<void> {
+    if (!mesh) return;
+    const plan = planSlices({ bounds: mesh.bounds, profile });
+    setSlice({
+      plan,
+      gcode: planToGcode(plan, profile),
+      busy: profile.kinematics === 'FDM' && Boolean(api),
+      error: null,
+      through: Math.max(0, plan.layers.length - 1),
+    });
+    if (!api || profile.kinematics !== 'FDM') return;
+    try {
+      const result = await api.sliceMesh({ bytes: meshToStl(mesh), profile });
+      if (result.gcode) {
+        const parsed = parseGcodeLayers(result.gcode);
+        if (parsed.layers.length > 0) {
+          setSlice({
+            plan: { ...parsed, note: result.hint ?? `Sliced with ${result.slicer === 'orca' ? 'OrcaSlicer' : 'PrusaSlicer'}.` },
+            gcode: result.gcode,
+            busy: false,
+            error: result.error,
+            through: parsed.layers.length - 1,
+          });
+          return;
+        }
+      }
+      setSlice((current) => ({
+        ...current,
+        busy: false,
+        error: result.error,
+        plan: current.plan ? { ...current.plan, note: result.hint ?? current.plan.note } : current.plan,
+      }));
+    } catch (error) {
+      setSlice((current) => ({
+        ...current,
+        busy: false,
+        error: error instanceof Error ? error.message : String(error),
+      }));
     }
   }
 
@@ -211,6 +341,9 @@ export function App() {
           <ToolbarButton onClick={() => void onExport('3mf')} disabled={!api || !mesh}>
             Export 3MF
           </ToolbarButton>
+          <ToolbarButton onClick={() => void onExportGcode()} disabled={!api || !slice.gcode}>
+            Export G-code
+          </ToolbarButton>
           <ToolbarButton
             onClick={() => {
               setGraph(createSampleGraph());
@@ -230,13 +363,31 @@ export function App() {
       ) : null}
       <div className="flex min-h-0 flex-1">
         <PrinterPanel
-          profile={profile}
-          error={profileError}
-          onChange={updateProfile}
-          onInvalid={setProfileError}
-          onKinematics={(next) => {
-            setKinematics(next);
+          library={library}
+          onLibrary={(next) => {
+            setLibrary(next);
             setProfileError(null);
+          }}
+          error={profileError}
+          onInvalid={(message) => setProfileError(message || null)}
+          canSlice={Boolean(mesh) && !compiling}
+          slicing={slice.busy}
+          sliceNote={[slice.plan?.note, slice.error].filter((item) => item && item.length > 0).join(' ')}
+          onSlice={() => void onSlice()}
+          link={link}
+          onLink={(next) => {
+            setLink(next);
+            if (next.host !== link.host || next.port !== link.port) {
+              setWatching(false);
+              setMonitor(disconnectedMonitor('Disconnected.'));
+            }
+          }}
+          monitor={monitor}
+          watching={watching}
+          onConnect={() => setWatching(true)}
+          onDisconnect={() => {
+            setWatching(false);
+            setMonitor(disconnectedMonitor('Disconnected.'));
           }}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -248,6 +399,9 @@ export function App() {
               notices={notices}
               compiling={compiling}
               error={compileError}
+              layers={slice.plan?.layers ?? null}
+              layerThrough={slice.through}
+              onLayerThrough={(through) => setSlice((current) => ({ ...current, through }))}
             />
           </div>
           <div className="min-h-64 flex-1 border-t border-[#3a342c]">

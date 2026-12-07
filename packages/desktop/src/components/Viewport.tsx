@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { BuildVolumeMm, Kinematics } from '@nodestudio/shared';
 import type { CompiledMesh, GeometryNotice } from '../geometry/mesh';
+import type { SliceLayer } from '../slicer/slice-plan';
 import { PrintBed } from './PrintBed';
 
 function toThreePositions(positions: Float32Array): Float32Array {
@@ -19,7 +20,7 @@ function toThreePositions(positions: Float32Array): Float32Array {
   return out;
 }
 
-function MeshView({ mesh, kinematics }: { mesh: CompiledMesh; kinematics: Kinematics }) {
+function MeshView({ mesh, kinematics, faded }: { mesh: CompiledMesh; kinematics: Kinematics; faded: boolean }) {
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(toThreePositions(mesh.positions), 3));
@@ -37,6 +38,8 @@ function MeshView({ mesh, kinematics }: { mesh: CompiledMesh; kinematics: Kinema
         color={resin ? '#7ad7e2' : '#e39b3a'}
         roughness={resin ? 0.28 : 0.48}
         metalness={0.06}
+        transparent={faded}
+        opacity={faded ? 0.35 : 1}
       />
     </mesh>
   );
@@ -67,6 +70,36 @@ function CameraFrame({ volume }: { volume: BuildVolumeMm }) {
   return null;
 }
 
+function Toolpaths({ layers, through }: { layers: SliceLayer[]; through: number }) {
+  const positions = useMemo(() => {
+    const points: number[] = [];
+    for (const layer of layers) {
+      if (layer.index > through) continue;
+      for (const loop of layer.loops) {
+        for (let index = 1; index < loop.length; index += 1) {
+          const start = loop[index - 1];
+          const end = loop[index];
+          if (!start || !end) continue;
+          points.push(start.x, layer.zMm, start.y, end.x, layer.zMm, end.y);
+        }
+      }
+    }
+    return new Float32Array(points);
+  }, [layers, through]);
+  const geometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return geo;
+  }, [positions]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  if (positions.length === 0) return null;
+  return (
+    <lineSegments geometry={geometry}>
+      <lineBasicMaterial color="#d6ff4a" />
+    </lineSegments>
+  );
+}
+
 function formatVolume(mm3: number): string {
   const cm3 = mm3 / 1000;
   if (cm3 >= 100) return `${cm3.toFixed(0)} cm³`;
@@ -81,6 +114,9 @@ export function Viewport({
   notices,
   compiling,
   error,
+  layers,
+  layerThrough,
+  onLayerThrough,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
@@ -88,6 +124,9 @@ export function Viewport({
   notices: GeometryNotice[];
   compiling: boolean;
   error: string | null;
+  layers: SliceLayer[] | null;
+  layerThrough: number;
+  onLayerThrough: (index: number) => void;
 }) {
   const resin = kinematics === 'MSLA';
   const bedLabel = resin
@@ -103,7 +142,8 @@ export function Viewport({
         <directionalLight position={[volume.x, volume.z, volume.y]} intensity={1.35} />
         <directionalLight position={[-volume.x * 0.4, volume.z * 0.4, -volume.y]} intensity={0.35} />
         <PrintBed volume={volume} kinematics={kinematics} />
-        {mesh ? <MeshView mesh={mesh} kinematics={kinematics} /> : null}
+        {mesh ? <MeshView mesh={mesh} kinematics={kinematics} faded={Boolean(layers && layers.length > 0)} /> : null}
+        {layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
       </Canvas>
@@ -113,6 +153,23 @@ export function Viewport({
         </p>
         <p className="text-[#b3a89a]">Z up · bed center is the origin</p>
       </div>
+      {layers && layers.length > 0 ? (
+        <label className="absolute bottom-16 left-4 right-4 max-w-md text-xs text-[#d6ff4a]">
+          <span className="mb-1 block">
+            Layer {Math.min(layerThrough + 1, layers.length)} / {layers.length}
+          </span>
+          <input
+            className="w-full"
+            type="range"
+            min={0}
+            max={Math.max(0, layers.length - 1)}
+            step={1}
+            value={Math.min(layerThrough, layers.length - 1)}
+            aria-label="G-code layer"
+            onChange={(event) => onLayerThrough(Number(event.target.value))}
+          />
+        </label>
+      ) : null}
       <div className="pointer-events-none absolute bottom-4 left-4 right-4 text-sm">
         <p className="text-[#f4efe6]" data-mesh-status>
           {compiling
