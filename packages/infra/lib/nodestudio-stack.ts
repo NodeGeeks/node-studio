@@ -186,6 +186,13 @@ export class NodeStudioStack extends cdk.Stack {
       memorySize: 256,
       environment,
     });
+    const projectFn = this.addHandler('ProjectSyncHandler', {
+      entry: path.join(HANDLERS, 'projects.ts'),
+      description: 'GET and POST /v1/projects/current. Saves a project and mesh under the caller prefix.',
+      timeout: cdk.Duration.seconds(15),
+      memorySize: 256,
+      environment,
+    });
 
     const modelResources = [
       foundationModelArn(config.chatModelId),
@@ -214,6 +221,8 @@ export class NodeStudioStack extends cdk.Stack {
     assetsBucket.grantRead(generateFn, `${PREFIX.artifacts}*`);
     assetsBucket.grantRead(jobFn, `${PREFIX.artifacts}*`);
     assetsBucket.grantRead(jobFn, `${PREFIX.snapshots}*`);
+    assetsBucket.grantReadWrite(projectFn, `${PREFIX.snapshots}*`);
+    assetsBucket.grantReadWrite(projectFn, `${PREFIX.artifacts}*`);
 
     const authorizer = new apigwv2Authorizers.HttpUserPoolAuthorizer('CognitoAuthorizer', userPool, {
       userPoolClients: [userPoolClient],
@@ -253,6 +262,13 @@ export class NodeStudioStack extends cdk.Stack {
       path: '/v1/design/jobs/{jobId}',
       methods: [apigwv2.HttpMethod.GET],
       integration: new apigwv2Integrations.HttpLambdaIntegration('GetJobIntegration', jobFn, {
+        payloadFormatVersion: apigwv2.PayloadFormatVersion.VERSION_2_0,
+      }),
+    });
+    httpApi.addRoutes({
+      path: '/v1/projects/current',
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
+      integration: new apigwv2Integrations.HttpLambdaIntegration('ProjectSyncIntegration', projectFn, {
         payloadFormatVersion: apigwv2.PayloadFormatVersion.VERSION_2_0,
       }),
     });

@@ -8,6 +8,7 @@ export const apiRoutes = {
   designChat: { method: 'POST', path: '/v1/design/chat' },
   designGenerate: { method: 'POST', path: '/v1/design/generate' },
   designJob: { method: 'GET', path: '/v1/design/jobs/{jobId}' },
+  projectCurrent: { method: 'POST', path: '/v1/projects/current' },
 } as const;
 
 export const chatRoleSchema = z.enum(['user', 'assistant']);
@@ -153,6 +154,44 @@ function requireOutcome(
     });
   }
 }
+
+/** STL snapshot stored next to a project. The bytes are not a secret. */
+export const projectMeshSchema = z
+  .object({
+    format: z.literal('stl'),
+    dataBase64: z.string().trim().min(1).max(6_000_000),
+  })
+  .strict();
+
+/** Body of `POST /v1/projects/current`. The server chooses the object keys. */
+export const saveProjectRequestSchema = z
+  .object({
+    project: z.string().trim().min(1).max(4_000_000),
+    mesh: projectMeshSchema,
+  })
+  .strict();
+
+export const saveProjectResponseSchema = z
+  .object({
+    projectKey: objectKeySchema,
+    meshKey: objectKeySchema,
+  })
+  .strict();
+
+/** JSON body of `GET /v1/projects/current`. */
+export const loadProjectResponseSchema = z
+  .object({
+    projectKey: objectKeySchema,
+    project: z.string().trim().min(1).max(4_000_000),
+    meshKey: objectKeySchema,
+    mesh: projectMeshSchema,
+  })
+  .strict();
+
+export type ProjectMesh = z.infer<typeof projectMeshSchema>;
+export type SaveProjectRequest = z.infer<typeof saveProjectRequestSchema>;
+export type SaveProjectResponse = z.infer<typeof saveProjectResponseSchema>;
+export type LoadProjectResponse = z.infer<typeof loadProjectResponseSchema>;
 
 export type ChatRole = z.infer<typeof chatRoleSchema>;
 export type InlineReferenceImage = z.infer<typeof inlineReferenceImageSchema>;

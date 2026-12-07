@@ -39,6 +39,7 @@ import { motionSummary } from './slicer/axis-motion';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
 import { resinSliceToText, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
+import { loadAccountProject, projectStorageNote, saveAccountProject } from './sync/project-sync';
 
 function desktopApi(): NodeStudioAPI | null {
   return window.nodeStudioAPI ?? null;
@@ -107,6 +108,8 @@ export function App() {
   const [label, setLabel] = useState('Sample plate');
   const [profileError, setProfileError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [projectNote, setProjectNote] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [meshes, setMeshes] = useState<Record<string, CompiledMesh>>({});
   const [compileNotices, setCompileNotices] = useState<GeometryNotice[]>([]);
   const [compileError, setCompileError] = useState<string | null>(null);
@@ -298,6 +301,7 @@ export function App() {
       if (!result.canceled && result.filePath) {
         setLabel(basename(result.filePath));
         setFileError(null);
+        setProjectNote(projectStorageNote('disk', 'saved'));
       }
     } catch (error) {
       setFileError(error instanceof Error ? error.message : String(error));
@@ -315,8 +319,57 @@ export function App() {
       setLabel(basename(result.filePath ?? 'project.nodestudio'));
       setProfileError(null);
       setFileError(null);
+      setProjectNote(projectStorageNote('disk', 'opened'));
     } catch (error) {
       setFileError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function currentProject(): string {
+    return serializeProject({
+      printerProfile: profile,
+      graph: selected?.graph ?? plate.models[0]?.graph ?? emptyCanvasGraph(),
+      models: plate.models,
+    });
+  }
+
+  async function onSaveAccount(): Promise<void> {
+    const endpoint = auth.config.outputs?.ApiEndpointUrl;
+    if (localBypass || !endpoint || !mesh) return;
+    setSyncing(true);
+    try {
+      const token = await auth.getIdToken();
+      if (!token) throw new Error('Sign in before saving a project to your account.');
+      const saved = await saveAccountProject({ endpoint, token, project: currentProject(), mesh: meshToStl(mesh) });
+      setFileError(null);
+      setProjectNote(projectStorageNote('account', 'saved', saved.projectKey));
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function onOpenAccount(): Promise<void> {
+    const endpoint = auth.config.outputs?.ApiEndpointUrl;
+    if (localBypass || !endpoint) return;
+    setSyncing(true);
+    try {
+      const token = await auth.getIdToken();
+      if (!token) throw new Error('Sign in before opening a project from your account.');
+      const loaded = await loadAccountProject({ endpoint, token });
+      if (loaded.mesh.byteLength === 0) throw new Error('The saved mesh was empty.');
+      const project = parseProject(loaded.project);
+      setLibrary((current) => replaceActive(current, project.printerProfile));
+      setPlate(plateFromSaved(project.graph, project.models));
+      setLabel('Account project');
+      setProfileError(null);
+      setFileError(null);
+      setProjectNote(`${projectStorageNote('account', 'opened', loaded.projectKey)} Mesh ${loaded.meshKey}.`);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -548,6 +601,16 @@ export function App() {
           <ToolbarButton onClick={() => void onSave()} disabled={!api}>
             Save
           </ToolbarButton>
+          {!localBypass && auth.session ? (
+            <>
+              <ToolbarButton onClick={() => void onOpenAccount()} disabled={syncing}>
+                Open from account
+              </ToolbarButton>
+              <ToolbarButton onClick={() => void onSaveAccount()} disabled={syncing || !mesh}>
+                Save to account
+              </ToolbarButton>
+            </>
+          ) : null}
           <ToolbarButton onClick={() => void onExport('stl')} disabled={!api || !mesh}>
             Export STL
           </ToolbarButton>
@@ -568,6 +631,14 @@ export function App() {
           </ToolbarButton>
         </div>
       </header>
+      <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]" data-project-home>
+        {projectNote ??
+          (localBypass
+            ? projectStorageNote('disk')
+            : auth.session
+              ? projectStorageNote('account')
+              : 'Sign in to save a project to your account. Save and Open still use this computer.')}
+      </p>
       {fileError ? <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#e07a5f]">{fileError}</p> : null}
       {!api ? (
         <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]">

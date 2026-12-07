@@ -9,6 +9,7 @@ export interface HttpApiEvent {
   pathParameters?: Record<string, string | undefined> | null;
   requestContext?: {
     requestId?: string;
+    http?: { method?: string };
     authorizer?: {
       jwt?: {
         claims?: Record<string, string | undefined>;
