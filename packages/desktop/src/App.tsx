@@ -92,6 +92,7 @@ export function App() {
   const [machineReady, setMachineReady] = useState(false);
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
+  const [sending, setSending] = useState(false);
   const [slice, setSlice] = useState<SliceView>({ plan: null, gcode: null, busy: false, error: null, through: 0 });
   const [plate, setPlate] = useState<PlateState>(() => createInitialPlate());
   const [label, setLabel] = useState('Sample plate');
@@ -379,6 +380,58 @@ export function App() {
     }
   }
 
+  async function onSendPrint(): Promise<void> {
+    if (profile.kinematics !== 'FDM') return;
+    const parsed = parsePrinterAddress(link.host, link.port);
+    if (monitor.connection !== 'connected' || !parsed.ok) {
+      setMonitor(disconnectedMonitor(parsed.ok ? 'Disconnected. Connect to Moonraker before sending a print.' : parsed.message));
+      return;
+    }
+    if (!api || !slice.gcode) {
+      setMonitor(disconnectedMonitor('Disconnected. Slice an FDM file before sending it.'));
+      return;
+    }
+    setSending(true);
+    try {
+      const result = await api.printOnPrinter({
+        host: parsed.address.host,
+        port: parsed.address.port,
+        filename: `${fileStem(label)}.gcode`,
+        gcode: slice.gcode,
+      });
+      if (!result.started || result.connection === 'disconnected') {
+        setMonitor(disconnectedMonitor(result.detail));
+        return;
+      }
+      setWatching(true);
+      const next = await api.queryPrinter(parsed.address);
+      setMonitor(next.connection === 'disconnected' ? next : { ...next, detail: result.detail });
+    } catch {
+      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function onControlPrint(action: 'pause' | 'resume'): Promise<void> {
+    const parsed = parsePrinterAddress(link.host, link.port);
+    if (monitor.connection !== 'connected' || !parsed.ok || !api) {
+      setMonitor(disconnectedMonitor(parsed.ok ? 'Disconnected.' : parsed.message));
+      return;
+    }
+    try {
+      const result = await api.controlPrint({ host: parsed.address.host, port: parsed.address.port, action });
+      if (result.connection === 'disconnected') {
+        setMonitor(disconnectedMonitor(result.detail));
+        return;
+      }
+      const next = await api.queryPrinter(parsed.address);
+      setMonitor(next.connection === 'disconnected' ? next : { ...next, activity: action === 'pause' ? 'paused' : 'printing', detail: result.detail });
+    } catch {
+      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+    }
+  }
+
   function placeStl(name: string, bytes: Uint8Array): void {
     try {
       const seated = stlToMesh(bytes);
@@ -522,6 +575,11 @@ export function App() {
             setWatching(false);
             setMonitor(disconnectedMonitor('Disconnected.'));
           }}
+          canSend={profile.kinematics === 'FDM' && Boolean(slice.gcode)}
+          sending={sending}
+          onSend={() => void onSendPrint()}
+          onPause={() => void onControlPrint('pause')}
+          onResume={() => void onControlPrint('resume')}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-[1.15]">

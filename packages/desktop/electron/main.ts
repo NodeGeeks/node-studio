@@ -18,6 +18,7 @@ import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
 import { parseMachineState, serializeMachineState } from '../src/machine-state';
 import { ipcChannels } from '../src/node-studio-api';
 import { parsePrinterAddress, readMoonraker } from '../src/printer/moonraker';
+import { controlPrint, uploadAndStartPrint } from '../src/printer/moonraker-print';
 import { sliceWithSidecar } from './slicer-host';
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
@@ -277,6 +278,29 @@ function registerIpc(): void {
       return { protocol: 'moonraker', connection: 'disconnected', activity: 'idle', progress: null, filename: null, detail: address.message };
     }
     return readMoonraker(address.address, fetch);
+  });
+
+  ipcMain.handle(ipcChannels.printOnPrinter, async (_event, payload: unknown) => {
+    const refused = { connection: 'disconnected' as const, started: false, paused: false, filename: null, detail: 'Disconnected.' };
+    if (typeof payload !== 'object' || payload === null) return refused;
+    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
+    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
+    const filename = 'filename' in payload && typeof payload.filename === 'string' ? payload.filename : 'part.gcode';
+    const gcode = 'gcode' in payload && typeof payload.gcode === 'string' ? payload.gcode : '';
+    const address = parsePrinterAddress(host, port);
+    if (!address.ok) return { ...refused, detail: address.message };
+    return uploadAndStartPrint(address.address, filename, gcode, fetch);
+  });
+
+  ipcMain.handle(ipcChannels.controlPrint, async (_event, payload: unknown) => {
+    const refused = { connection: 'disconnected' as const, started: false, paused: false, filename: null, detail: 'Disconnected.' };
+    if (typeof payload !== 'object' || payload === null) return refused;
+    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
+    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
+    const action = 'action' in payload && payload.action === 'resume' ? 'resume' : 'pause';
+    const address = parsePrinterAddress(host, port);
+    if (!address.ok) return { ...refused, detail: address.message };
+    return controlPrint(address.address, action, fetch);
   });
 
   ipcMain.handle(ipcChannels.secureAvailable, () => safeStorage.isEncryptionAvailable());

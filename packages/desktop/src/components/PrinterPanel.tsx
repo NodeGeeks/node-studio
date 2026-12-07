@@ -89,6 +89,11 @@ export function PrinterPanel({
   watching,
   onConnect,
   onDisconnect,
+  canSend,
+  sending,
+  onSend,
+  onPause,
+  onResume,
 }: {
   library: ProfileLibrary;
   onLibrary: (library: ProfileLibrary) => void;
@@ -104,6 +109,11 @@ export function PrinterPanel({
   watching: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
+  canSend: boolean;
+  sending: boolean;
+  onSend: () => void;
+  onPause: () => void;
+  onResume: () => void;
 }) {
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
@@ -372,6 +382,12 @@ export function PrinterPanel({
         onLink={onLink}
         onConnect={onConnect}
         onDisconnect={onDisconnect}
+        resin={resin}
+        canSend={canSend}
+        sending={sending}
+        onSend={onSend}
+        onPause={onPause}
+        onResume={onResume}
       />
     </aside>
   );

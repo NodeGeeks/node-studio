@@ -1,5 +1,6 @@
 import type { PrinterProfile } from '@nodestudio/shared';
 import type { PrinterAddress, PrinterMonitorState } from './printer/moonraker';
+import type { PrintControl, PrintJobResult } from './printer/moonraker-print';
 
 /** IPC channels shared by the Electron main process and the preload bridge. */
 export const ipcChannels = {
@@ -11,6 +12,8 @@ export const ipcChannels = {
   readMachine: 'machine:read',
   writeMachine: 'machine:write',
   queryPrinter: 'printer:query',
+  printOnPrinter: 'printer:print',
+  controlPrint: 'printer:control',
   openStl: 'mesh:open',
   secureAvailable: 'secure:available',
   secureEncrypt: 'secure:encrypt',
@@ -69,7 +72,20 @@ export interface SliceMeshResult {
   error: string | null;
 }
 
-export type { PrinterAddress, PrinterMonitorState };
+export interface PrintOnPrinterRequest {
+  host: string;
+  port: number;
+  filename: string;
+  gcode: string;
+}
+
+export interface ControlPrintRequest {
+  host: string;
+  port: number;
+  action: PrintControl;
+}
+
+export type { PrinterAddress, PrinterMonitorState, PrintJobResult };
 
 /**
  * Public stack outputs the desktop app understands.
@@ -111,6 +127,8 @@ export interface NodeStudioAPI {
   readMachine: () => Promise<unknown>;
   writeMachine: (contents: string) => Promise<void>;
   queryPrinter: (address: PrinterAddress) => Promise<PrinterMonitorState>;
+  printOnPrinter: (request: PrintOnPrinterRequest) => Promise<PrintJobResult>;
+  controlPrint: (request: ControlPrintRequest) => Promise<PrintJobResult>;
   secureStore: {
     available: () => Promise<boolean>;
     encrypt: (plainText: string) => Promise<string | null>;

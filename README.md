@@ -70,7 +70,7 @@ No config file is required. The header shows **Local bypass**. Chat and **Genera
 
 Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA.
 
-**Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
+**Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. **Send print** uploads the current FDM G-code and starts it. **Pause** and **Resume** control that job. If the host is disconnected, or Moonraker refuses the start, the panel stays Disconnected and does not show a running print. Resin is not sent. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
 
 The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Delete**. Drag a selected model to move it. The move stays inside the active build volume on both the FDM bed and the MSLA vat.
 
