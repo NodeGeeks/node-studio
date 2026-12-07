@@ -69,12 +69,13 @@ function pyramidGraph(): NodeGraph {
   const nodes: unknown[] = [];
   for (let index = 0; index < steps; index += 1) {
     const size = Math.max(1.5, base * (1 - (index / (steps - 1)) * 0.9));
+    const course = stepHeight + 0.05;
     nodes.push({
       id: `step-${index}`,
       type: 'BasePrimitive',
       name: index === steps - 1 ? 'Apex' : `Course ${index + 1}`,
-      primitive: { kind: 'box', widthMm: size, depthMm: size, heightMm: stepHeight + 0.15 },
-      positionMm: { x: 0, y: 0, z: stepHeight / 2 + index * stepHeight },
+      primitive: { kind: 'box', widthMm: size, depthMm: size, heightMm: course },
+      positionMm: { x: 0, y: 0, z: course / 2 + index * stepHeight },
     });
   }
   return graph(nodes);

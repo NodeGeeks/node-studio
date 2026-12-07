@@ -11,6 +11,7 @@ export const ipcChannels = {
   readMachine: 'machine:read',
   writeMachine: 'machine:write',
   queryPrinter: 'printer:query',
+  openStl: 'mesh:open',
   secureAvailable: 'secure:available',
   secureEncrypt: 'secure:encrypt',
   secureDecrypt: 'secure:decrypt',
@@ -32,6 +33,12 @@ export interface LoadProjectResult {
   canceled: boolean;
   filePath?: string;
   contents?: string;
+}
+
+export interface OpenStlResult {
+  canceled: boolean;
+  fileName?: string;
+  bytes?: Uint8Array;
 }
 
 export interface ExportMeshRequest {
@@ -97,6 +104,7 @@ export interface TokenExchangeRequest {
 export interface NodeStudioAPI {
   saveProject: (contents: string) => Promise<SaveProjectResult>;
   loadProject: () => Promise<LoadProjectResult>;
+  openStl: () => Promise<OpenStlResult>;
   exportMesh: (request: ExportMeshRequest) => Promise<ExportMeshResult>;
   exportGcode: (request: ExportGcodeRequest) => Promise<ExportMeshResult>;
   sliceMesh: (request: SliceMeshRequest) => Promise<SliceMeshResult>;

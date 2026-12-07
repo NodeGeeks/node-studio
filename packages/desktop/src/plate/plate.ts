@@ -13,6 +13,8 @@ export interface PlateModel {
   name: string;
   graph: NodeGraph;
   offsetMm: PlateOffset;
+  /** Present when the model was imported from an STL instead of a node graph. */
+  stlBase64?: string;
 }
 
 export interface PlateState {
@@ -112,15 +114,17 @@ export function addPlateModel(
   volume: Pick<BuildVolumeMm, 'x' | 'y'>,
 ): PlateState {
   const index = plate.models.length;
-  const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, 8);
-  const step = Math.min(22, Math.max(10, span * 0.45));
-  const proposed =
-    index === 0
-      ? { x: model.offsetMm.x, y: model.offsetMm.y }
-      : {
-          x: ((index % 3) - 1) * step,
-          y: (Math.floor(index / 3) % 2 === 0 ? 1 : -1) * step * 0.45,
-        };
+  const spanX = Math.max(bounds.max.x - bounds.min.x, 8);
+  const spanY = Math.max(bounds.max.y - bounds.min.y, 8);
+  const cellX = spanX + 6;
+  const cellY = spanY + 6;
+  const columns = Math.max(1, Math.floor(volume.x / cellX));
+  const column = index % columns;
+  const row = Math.floor(index / columns);
+  const proposed = {
+    x: -volume.x / 2 + cellX / 2 + column * cellX,
+    y: volume.y / 2 - cellY / 2 - row * cellY,
+  };
   const offsetMm = clampOffset(bounds, proposed, volume);
   return {
     models: [...plate.models, { ...model, offsetMm }],
@@ -142,7 +146,9 @@ export function setGeneratedGraph(plate: PlateState, graph: NodeGraph): PlateSta
     return {
       ...plate,
       models: plate.models.map((model) =>
-        model.id === plate.selectedId ? { ...model, name: 'Generated part', graph } : model,
+        model.id === plate.selectedId
+          ? { id: model.id, name: 'Generated part', graph, offsetMm: model.offsetMm }
+          : model,
       ),
     };
   }

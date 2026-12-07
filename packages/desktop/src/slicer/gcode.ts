@@ -26,7 +26,15 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
     'G21',
     'G90',
   ];
-  if (plan.kinematics === 'FDM') lines.push('M82');
+  if (plan.kinematics === 'FDM') {
+    lines.push('M82');
+    lines.push(`M104 S${Math.round(profile.hotendTempC)} ; hotend`);
+    lines.push(`M140 S${Math.round(profile.bedTempC)} ; bed`);
+    lines.push(`; print speed mm/s: ${profile.printSpeedMmS}`);
+  } else {
+    lines.push(`; exposure seconds: ${profile.exposureTimeS}`);
+  }
+  const feed = Math.round(profile.printSpeedMmS * 60);
   let extruded = 0;
   for (const layer of plan.layers) {
     lines.push(`;LAYER:${layer.index}`);
@@ -45,7 +53,7 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
       if (!previous || !point) continue;
       const length = Math.hypot(point.x - previous.x, point.y - previous.y);
       extruded = roundMm(extruded + extrusionMm(length, plan.layerHeightMm, profile.nozzleDiameterMm));
-      lines.push(`G1 X${point.x.toFixed(3)} Y${point.y.toFixed(3)} E${extruded.toFixed(5)}`);
+      lines.push(`G1 X${point.x.toFixed(3)} Y${point.y.toFixed(3)} E${extruded.toFixed(5)} F${feed}`);
     }
   }
   lines.push('; end');

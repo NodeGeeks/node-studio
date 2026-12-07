@@ -70,7 +70,7 @@ function LineSet({ positions, color }: { positions: Float32Array; color: string 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
-    <lineSegments geometry={geometry}>
+    <lineSegments geometry={geometry} raycast={() => null}>
       <lineBasicMaterial color={color} />
     </lineSegments>
   );
@@ -90,7 +90,7 @@ export function PrintBed({ volume, kinematics }: { volume: BuildVolumeMm; kinema
 
   return (
     <group>
-      <mesh position={[0, -0.6, 0]}>
+      <mesh position={[0, -0.6, 0]} raycast={() => null}>
         <boxGeometry args={[volume.x, 1.2, volume.y]} />
         <meshStandardMaterial
           color={resin ? '#1a333c' : '#3a342c'}

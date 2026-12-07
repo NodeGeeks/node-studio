@@ -18,6 +18,7 @@ const plateModelSchema = z
         y: z.number().finite(),
       })
       .strict(),
+    stlBase64: z.string().min(1).max(12_000_000).optional(),
   })
   .strict();
 
