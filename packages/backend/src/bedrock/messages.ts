@@ -1,6 +1,6 @@
 import type { ContentBlock, ConverseStreamOutput, Message } from '@aws-sdk/client-bedrock-runtime';
-import type { ChatMessage } from '@nodestudio/shared';
-import { ImageLoadError, type ImageLoader } from '../images/image-loader.js';
+import type { ChatMessage, InlineReferenceImage } from '@nodestudio/shared';
+import { formatFromContentType, ImageLoadError, type ImageLoader } from '../images/image-loader.js';
 
 const MESSAGE_LIMIT = 100;
 const TEXT_LIMIT = 32_000;
@@ -25,18 +25,48 @@ export async function toBedrockMessages(messages: readonly ChatMessage[], loader
     }
     bedrock.push({
       role: 'user',
-      content: await userContent(message.content, message.imageKeys, loader),
+      content: await userContent(message.content, message.imageKeys, loader, message.images),
     });
   }
   return bedrock;
+}
+
+export function withoutInlineImages(messages: readonly ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => {
+    const stored: ChatMessage = { role: message.role, content: message.content };
+    if (message.imageKeys && message.imageKeys.length > 0) stored.imageKeys = [...message.imageKeys];
+    return stored;
+  });
+}
+
+function inlineBlocks(images: readonly InlineReferenceImage[] | undefined): ContentBlock[] {
+  const blocks: ContentBlock[] = [];
+  for (const image of images ?? []) {
+    const format = formatFromContentType(image.contentType);
+    if (!format) throw new ImageLoadError('Reference image must be png, jpeg, gif, or webp.');
+    const bytes = decodeBase64(image.dataBase64);
+    blocks.push({ image: { format, source: { bytes } } });
+  }
+  return blocks;
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const cleaned = value.replace(/\s/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) {
+    throw new ImageLoadError('Reference image was not valid base64.');
+  }
+  const bytes = Uint8Array.from(Buffer.from(cleaned, 'base64'));
+  if (bytes.length === 0) throw new ImageLoadError('Reference image was empty.');
+  return bytes;
 }
 
 export async function userContent(
   text: string,
   imageKeys: readonly string[] | undefined,
   loader: ImageLoader | undefined,
+  inlineImages?: readonly InlineReferenceImage[],
 ): Promise<ContentBlock[]> {
-  const blocks: ContentBlock[] = [];
+  const blocks: ContentBlock[] = inlineBlocks(inlineImages);
   for (const key of imageKeys ?? []) {
     if (!loader) {
       throw new ImageLoadError('Image attachments require an image loader.');
@@ -79,12 +109,16 @@ function normalizeTurns(messages: readonly ChatMessage[]): ChatMessage[] {
       if (message.imageKeys && message.imageKeys.length > 0) {
         previous.imageKeys = [...(previous.imageKeys ?? []), ...message.imageKeys].slice(0, 8);
       }
+      if (message.images && message.images.length > 0 && !previous.images) {
+        previous.images = message.images.slice(0, 1);
+      }
       continue;
     }
     result.push({
       role: message.role,
       content: message.content,
       ...(message.imageKeys ? { imageKeys: [...message.imageKeys] } : {}),
+      ...(message.images && message.images.length > 0 ? { images: message.images.slice(0, 1) } : {}),
     });
   }
 
@@ -99,5 +133,14 @@ function sameMessage(left: ChatMessage, right: ChatMessage): boolean {
   if (left.role !== right.role || left.content !== right.content) return false;
   const leftKeys = left.imageKeys ?? [];
   const rightKeys = right.imageKeys ?? [];
-  return leftKeys.length === rightKeys.length && leftKeys.every((key, index) => key === rightKeys[index]);
+  if (leftKeys.length !== rightKeys.length || leftKeys.some((key, index) => key !== rightKeys[index])) return false;
+  const leftImages = left.images ?? [];
+  const rightImages = right.images ?? [];
+  return (
+    leftImages.length === rightImages.length &&
+    leftImages.every(
+      (image, index) =>
+        image.contentType === rightImages[index]?.contentType && image.dataBase64 === rightImages[index]?.dataBase64,
+    )
+  );
 }

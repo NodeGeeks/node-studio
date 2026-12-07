@@ -677,6 +677,7 @@ export function App() {
           profile={profile}
           client={client}
           disabled={!auth.ready}
+          signedIn={designMode === 'mock' || auth.session !== null}
           onGraph={(next) => {
             setPlate((current) => setGeneratedGraph(current, next));
             setLabel('Generated part');

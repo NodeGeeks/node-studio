@@ -12,12 +12,22 @@ export const apiRoutes = {
 
 export const chatRoleSchema = z.enum(['user', 'assistant']);
 
+/** Picture bytes on a chat or generate turn. Not an S3 key and not a secret. */
+export const inlineReferenceImageSchema = z
+  .object({
+    contentType: z.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+    dataBase64: z.string().trim().min(1).max(2_000_000),
+  })
+  .strict();
+
 export const chatMessageSchema = z
   .object({
     role: chatRoleSchema,
     content: z.string().trim().min(1).max(32_000),
     /** S3 keys for optional sketch or reference images. */
     imageKeys: z.array(objectKeySchema).max(8).optional(),
+    /** One reference picture attached to this turn. */
+    images: z.array(inlineReferenceImageSchema).max(1).optional(),
   })
   .strict();
 
@@ -81,6 +91,7 @@ export const designGenerateRequestSchema = z
     printerProfile: printerProfileSchema,
     prompt: z.string().trim().min(1).max(16_000),
     referenceImageKeys: z.array(objectKeySchema).max(8).optional(),
+    referenceImages: z.array(inlineReferenceImageSchema).max(1).optional(),
   })
   .strict();
 
@@ -144,6 +155,7 @@ function requireOutcome(
 }
 
 export type ChatRole = z.infer<typeof chatRoleSchema>;
+export type InlineReferenceImage = z.infer<typeof inlineReferenceImageSchema>;
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type DesignChatRequest = z.infer<typeof designChatRequestSchema>;
 export type DesignChatStreamEvent = z.infer<typeof designChatStreamEventSchema>;

@@ -6,30 +6,36 @@ import {
   type PrinterProfile,
 } from '@nodestudio/shared';
 import type { DesignClient } from '../design/client';
+import { referenceImageFromBytes, type PreparedReference } from '../design/reference-image';
 import { featureFloor } from '../geometry/process-rules';
 
 interface TranscriptItem {
   role: 'user' | 'assistant';
   content: string;
+  imageName?: string;
 }
 
 export function Meshy({
   profile,
   client,
   disabled,
+  signedIn,
   onGraph,
 }: {
   profile: PrinterProfile;
   client: DesignClient;
   disabled?: boolean;
+  signedIn: boolean;
   onGraph: (graph: NodeGraph) => void;
 }) {
   const [messages, setMessages] = useState<TranscriptItem[]>([]);
   const [draft, setDraft] = useState('');
+  const [image, setImage] = useState<PreparedReference | null>(null);
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const kinematicsRef = useRef(profile.kinematics);
   const resin = profile.kinematics === 'MSLA';
@@ -53,6 +59,7 @@ export function Meshy({
     abortRef.current?.abort();
     setMessages([]);
     setDraft('');
+    setImage(null);
     setSessionId(undefined);
     setError(null);
     setBusy(false);
@@ -66,26 +73,46 @@ export function Meshy({
     return '';
   }
 
+  async function onAttach(file: File | undefined): Promise<void> {
+    if (!file) return;
+    const prepared = referenceImageFromBytes(file.name, file.type, new Uint8Array(await file.arrayBuffer()));
+    if ('error' in prepared) {
+      setError(prepared.error);
+      setImage(null);
+    } else {
+      setError(null);
+      setImage(prepared);
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  }
+
   async function send(): Promise<void> {
-    const content = draft.trim().slice(0, 32_000);
-    if (!content || busy || disabled) return;
+    const typed = draft.trim().slice(0, 32_000);
+    const content = typed || (image ? 'Look at this reference image.' : '');
+    if (!content || busy || disabled || !signedIn) return;
     const history = messages
       .filter((message) => message.content.trim().length > 0)
       .slice(-40)
       .map((message) => ({ role: message.role, content: message.content }));
+    const images = image ? [{ contentType: image.contentType, dataBase64: image.dataBase64 }] : undefined;
     const request = designChatRequestSchema.safeParse({
       ...(sessionId ? { sessionId } : {}),
       printerProfile: profile,
-      messages: [...history, { role: 'user' as const, content }],
+      messages: [...history, { role: 'user' as const, content, ...(images ? { images } : {}) }],
     });
     if (!request.success) {
       setError(request.error.issues[0]?.message ?? 'Message is invalid.');
       return;
     }
     setDraft('');
+    setImage(null);
     setError(null);
     setBusy(true);
-    setMessages((current) => [...current, { role: 'user', content }, { role: 'assistant', content: '' }]);
+    setMessages((current) => [
+      ...current,
+      { role: 'user', content, ...(image ? { imageName: image.name } : {}) },
+      { role: 'assistant', content: '' },
+    ]);
     const controller = new AbortController();
     abortRef.current?.abort();
     abortRef.current = controller;
@@ -115,20 +142,23 @@ export function Meshy({
   }
 
   async function generate(): Promise<void> {
-    const prompt = (draft.trim() || lastUserText()).slice(0, 16_000);
-    if (!prompt || busy || disabled) return;
+    const prompt = (draft.trim() || lastUserText() || (image ? 'Look at this reference image.' : '')).slice(0, 16_000);
+    if (!prompt || busy || disabled || !signedIn) return;
+    const referenceImages = image ? [{ contentType: image.contentType, dataBase64: image.dataBase64 }] : undefined;
     const request = designGenerateRequestSchema.safeParse({
       ...(sessionId ? { sessionId } : {}),
       printerProfile: profile,
       prompt,
+      ...(referenceImages ? { referenceImages } : {}),
     });
     if (!request.success) {
       setError(request.error.issues[0]?.message ?? 'Prompt is invalid.');
       return;
     }
-    if (draft.trim().length > 0) {
-      setMessages((current) => [...current, { role: 'user', content: prompt }]);
+    if (draft.trim().length > 0 || image) {
+      setMessages((current) => [...current, { role: 'user', content: prompt, ...(image ? { imageName: image.name } : {}) }]);
       setDraft('');
+      setImage(null);
     }
     setError(null);
     setBusy(true);
@@ -178,9 +208,13 @@ export function Meshy({
             }`}
           >
             {message.content || (message.role === 'assistant' && busy ? '…' : '')}
+            {message.imageName ? <span className="mt-1 block text-xs text-[#c4a36a]">Reference image: {message.imageName}</span> : null}
           </p>
         ))}
       </div>
+      {!signedIn ? (
+        <p className="px-3 pb-1 text-xs text-[#b3a89a]">Sign in to use Meshy, or choose local bypass.</p>
+      ) : null}
       {error ? <p className="px-3 pb-1 text-xs text-[#e07a5f]">{error}</p> : null}
       <form
         className="border-t border-[#3a342c] px-3 py-3"
@@ -194,7 +228,7 @@ export function Meshy({
           placeholder={resin ? 'Ask Meshy about a resin part…' : 'Ask Meshy about an FDM part…'}
           aria-label="Message to Meshy"
           value={draft}
-          disabled={disabled || busy}
+          disabled={disabled || busy || !signedIn}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
@@ -203,10 +237,37 @@ export function Meshy({
             }
           }}
         />
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            className="hidden"
+            data-reference-file
+            onChange={(event) => {
+              void onAttach(event.target.files?.[0]);
+            }}
+          />
+          <button
+            type="button"
+            data-attach-reference
+            disabled={disabled || busy || !signedIn}
+            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            onClick={() => fileRef.current?.click()}
+          >
+            Attach image
+          </button>
+          {image ? (
+            <span className="text-xs text-[#c4a36a]" data-reference-name>
+              {image.name}
+              <button type="button" className="ml-2 underline" onClick={() => setImage(null)}>
+                Remove
+              </button>
+            </span>
+          ) : null}
           <button
             type="submit"
-            disabled={disabled || busy || draft.trim().length === 0}
+            disabled={disabled || busy || !signedIn || (draft.trim().length === 0 && !image)}
             className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
           >
             Send
@@ -214,7 +275,7 @@ export function Meshy({
           <button
             type="button"
             data-generate
-            disabled={disabled || busy || (draft.trim().length === 0 && lastUserText().length === 0)}
+            disabled={disabled || busy || !signedIn || (draft.trim().length === 0 && lastUserText().length === 0 && !image)}
             className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] enabled:hover:bg-[#3a2c18] disabled:opacity-40"
             onClick={() => void generate()}
           >

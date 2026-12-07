@@ -1,6 +1,6 @@
 import { ConverseStreamCommand } from '@aws-sdk/client-bedrock-runtime';
 import { designChatRequestSchema, designChatStreamEventSchema, type DesignChatStreamEvent } from '@nodestudio/shared';
-import { mergeHistory, streamFailureMessage, textDelta, toBedrockMessages } from '../bedrock/messages.js';
+import { mergeHistory, streamFailureMessage, textDelta, toBedrockMessages, withoutInlineImages } from '../bedrock/messages.js';
 import { ImageLoadError } from '../images/image-loader.js';
 import { buildSystemPrompt } from '../prompt/system-prompt.js';
 import { allocateId, defaultRuntime, timestamp, type DesignRuntime } from '../runtime.js';
@@ -75,7 +75,9 @@ export async function handleChat(event: HttpApiEvent, runtime: DesignRuntime): P
 
   const reply = assistant.trim();
   if (reply.length > 0 && runtime.store) {
-    const messagesToStore = mergeHistory(history, [{ role: 'assistant', content: reply.slice(0, 32_000) }]);
+    const messagesToStore = withoutInlineImages(
+      mergeHistory(history, [{ role: 'assistant', content: reply.slice(0, 32_000) }]),
+    );
     await runtime.store.putSession(
       sessionRecord({
         userId,

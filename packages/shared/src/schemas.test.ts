@@ -303,7 +303,14 @@ describe('design API contracts', () => {
     assert.equal(
       designChatRequestSchema.safeParse({
         printerProfile: fdmProfile,
-        messages: [{ role: 'user', content: 'A 40mm cable clip', imageKeys: ['references/u/sketch.png'] }],
+        messages: [
+          {
+            role: 'user',
+            content: 'A 40mm cable clip',
+            imageKeys: ['references/u/sketch.png'],
+            images: [{ contentType: 'image/png', dataBase64: 'aGVsbG8=' }],
+          },
+        ],
       }).success,
       true,
     );

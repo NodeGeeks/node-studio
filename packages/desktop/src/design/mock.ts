@@ -131,7 +131,9 @@ function tokenChunks(text: string): string[] {
 
 export function mockChatEvents(request: DesignChatRequest): DesignChatStreamEvent[] {
   const sessionId = request.sessionId ?? 'mock-session';
-  const text = chatText(request.printerProfile);
+  const last = request.messages[request.messages.length - 1];
+  const seen = last?.images && last.images.length > 0 ? 'I see the reference image. ' : '';
+  const text = `${seen}${chatText(request.printerProfile)}`;
   const events: DesignChatStreamEvent[] = [
     { type: 'session', sessionId },
     ...tokenChunks(text).map((chunk) => ({ type: 'token' as const, text: chunk })),

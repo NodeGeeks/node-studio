@@ -207,6 +207,79 @@ describe('design client', () => {
       assert.match(call.body, /"kinematics":"FDM"/);
     }
   });
+
+  it('sends a reference image on the live chat turn and keeps the mock offline', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const calls: { url: string; authorization: string; body: string }[] = [];
+    const client = createDesignClient({
+      mode: 'live',
+      apiEndpointUrl: 'https://api.example.com',
+      getIdToken: async () => 'signed-in-token',
+      sleep: async () => undefined,
+      fetchImpl: async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const headers = new Headers(init?.headers);
+        calls.push({ url, authorization: headers.get('authorization') ?? '', body: String(init?.body ?? '') });
+        const sse = [
+          'data: {"type":"session","sessionId":"img-session"}',
+          '',
+          'data: {"type":"token","text":"I see the reference image."}',
+          '',
+          'data: {"type":"done","sessionId":"img-session"}',
+          '',
+          '',
+        ].join('\n');
+        return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      },
+    });
+    const tokens: string[] = [];
+    await client.streamChat(
+      {
+        printerProfile: defaultMslaProfile,
+        messages: [
+          {
+            role: 'user',
+            content: 'Match this sketch',
+            images: [{ contentType: 'image/png', dataBase64: png }],
+          },
+        ],
+      },
+      (event) => {
+        if (event.type === 'token') tokens.push(event.text);
+      },
+    );
+    assert.deepEqual(tokens, ['I see the reference image.']);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, 'https://api.example.com/v1/design/chat');
+    assert.equal(calls[0]?.authorization, 'Bearer signed-in-token');
+    assert.match(calls[0]?.body ?? '', /"contentType":"image\/png"/);
+    assert.match(calls[0]?.body ?? '', /iVBORw0KGgo/);
+    assert.equal((calls[0]?.body ?? '').includes('client_secret'), false);
+    assert.match(calls[0]?.body ?? '', /"kinematics":"MSLA"/);
+
+    let called = false;
+    const local = createDesignClient({
+      mode: 'mock',
+      fetchImpl: async () => {
+        called = true;
+        return new Response(null, { status: 500 });
+      },
+      sleep: async () => undefined,
+    });
+    const localTokens: string[] = [];
+    await local.streamChat(
+      {
+        printerProfile: defaultMslaProfile,
+        messages: [{ role: 'user', content: 'Match this sketch', images: [{ contentType: 'image/png', dataBase64: png }] }],
+      },
+      (event) => {
+        if (event.type === 'token') localTokens.push(event.text);
+      },
+    );
+    assert.equal(called, false);
+    assert.match(localTokens.join(''), /reference image/);
+    assert.doesNotMatch(localTokens.join(''), /nozzle/i);
+  });
 });
 
 describe('SSE parser', () => {

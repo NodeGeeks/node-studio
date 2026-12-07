@@ -28,7 +28,12 @@ export async function handleGenerate(event: HttpApiEvent, runtime: DesignRuntime
 
   let content;
   try {
-    content = await userContent(request.data.prompt, request.data.referenceImageKeys, runtime.imageLoader);
+    content = await userContent(
+      request.data.prompt,
+      request.data.referenceImageKeys,
+      runtime.imageLoader,
+      request.data.referenceImages,
+    );
   } catch (error) {
     if (error instanceof ImageLoadError) {
       return jsonResult(400, { error: 'ImageError', message: error.message });
