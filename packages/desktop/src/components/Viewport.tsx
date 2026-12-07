@@ -8,6 +8,7 @@ import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh'
 import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
 import { rasterizeLayer } from '../slicer/layer-image';
+import type { ResinLayerImage } from '../slicer/resin-slice';
 import type { SliceLayer } from '../slicer/slice-plan';
 import { PrintBed } from './PrintBed';
 
@@ -349,24 +350,27 @@ function LayerPreview({
   volume,
   kinematics,
   layerLabel,
+  image,
+  exposureTimeS,
 }: {
   mesh: CompiledMesh;
   zMm: number;
   volume: BuildVolumeMm;
   kinematics: Kinematics;
   layerLabel: string;
+  image: ResinLayerImage | null;
+  exposureTimeS: number | null;
 }) {
-  const bitmap = useMemo(
-    () =>
-      rasterizeLayer({
-        mesh,
-        zMm,
-        bed: { x: volume.x, y: volume.y },
-        color: kinematics === 'MSLA' ? { r: 122, g: 215, b: 226 } : { r: 227, g: 155, b: 58 },
-        longEdge: 180,
-      }),
-    [kinematics, mesh, volume.x, volume.y, zMm],
-  );
+  const bitmap = useMemo(() => {
+    if (image) return image;
+    return rasterizeLayer({
+      mesh,
+      zMm,
+      bed: { x: volume.x, y: volume.y },
+      color: kinematics === 'MSLA' ? { r: 122, g: 215, b: 226 } : { r: 227, g: 155, b: 58 },
+      longEdge: 180,
+    });
+  }, [image, kinematics, mesh, volume.x, volume.y, zMm]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -381,11 +385,16 @@ function LayerPreview({
   return (
     <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[#3a342c] bg-[#1c1915]/95 p-2" data-layer-preview>
       <p className="text-xs text-[#f4efe6]">Layer preview</p>
-      <p className="mb-1 text-[10px] text-[#b3a89a]">
+      <p className="mb-1 text-[10px] text-[#b3a89a]" data-layer-caption>
         {layerLabel} · {zMm.toFixed(2)} mm
+        {exposureTimeS != null ? ` · ${exposureTimeS} s` : ''}
       </p>
       <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
-      <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">Filled shape of this layer on the bed.</p>
+      <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">
+        {exposureTimeS != null
+          ? `Resin layer image. Exposed for ${exposureTimeS} s.`
+          : 'Filled shape of this layer on the bed.'}
+      </p>
     </div>
   );
 }
@@ -407,6 +416,7 @@ export function Viewport({
   error,
   layers,
   layerThrough,
+  resinLayers,
   onLayerThrough,
   onSelect,
   onMove,
@@ -427,6 +437,7 @@ export function Viewport({
   error: string | null;
   layers: SliceLayer[] | null;
   layerThrough: number;
+  resinLayers: ResinLayerImage[] | null;
   onLayerThrough: (index: number) => void;
   onSelect: (id: string | null) => void;
   onMove: (id: string, offset: PlateOffset) => void;
@@ -537,7 +548,7 @@ export function Viewport({
             profile={profile}
           />
         ))}
-        {layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
+        {kinematics === 'FDM' && layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
       </Canvas>
@@ -665,6 +676,8 @@ export function Viewport({
           volume={volume}
           kinematics={kinematics}
           layerLabel={`Layer ${Math.min(layerThrough + 1, layers.length)} of ${layers.length}`}
+          image={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)] ?? null}
+          exposureTimeS={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)]?.exposureTimeS ?? null}
         />
       ) : null}
       {layers && layers.length > 0 ? (

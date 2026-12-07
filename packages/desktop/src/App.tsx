@@ -37,6 +37,7 @@ import { sampleStlCatalog } from './plate/sample-files';
 import type { SampleKind } from './plate/samples';
 import { motionSummary } from './slicer/axis-motion';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
+import { resinSliceToText, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
 
 function desktopApi(): NodeStudioAPI | null {
@@ -82,6 +83,7 @@ interface SliceView {
   busy: boolean;
   error: string | null;
   through: number;
+  resinLayers: ResinLayerImage[] | null;
 }
 
 export function App() {
@@ -93,7 +95,14 @@ export function App() {
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
   const [sending, setSending] = useState(false);
-  const [slice, setSlice] = useState<SliceView>({ plan: null, gcode: null, busy: false, error: null, through: 0 });
+  const [slice, setSlice] = useState<SliceView>({
+    plan: null,
+    gcode: null,
+    busy: false,
+    error: null,
+    through: 0,
+    resinLayers: null,
+  });
   const [plate, setPlate] = useState<PlateState>(() => createInitialPlate());
   const [label, setLabel] = useState('Sample plate');
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -236,7 +245,7 @@ export function App() {
   }, [api, library, link, machineReady]);
 
   useEffect(() => {
-    setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0 });
+    setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
   }, [profile.id, meshToken]);
 
   useEffect(() => {
@@ -341,13 +350,32 @@ export function App() {
 
   async function onSlice(): Promise<void> {
     if (!mesh) return;
+    if (profile.kinematics === 'MSLA') {
+      setSlice((current) => ({ ...current, busy: true, error: null }));
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      const resin = sliceResin({
+        mesh,
+        profile,
+        bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
+      });
+      setSlice({
+        plan: resin.plan,
+        gcode: resinSliceToText(resin),
+        busy: false,
+        error: null,
+        through: Math.max(0, resin.layers.length - 1),
+        resinLayers: resin.layers,
+      });
+      return;
+    }
     const plan = planSlices({ bounds: mesh.bounds, profile });
     setSlice({
       plan,
       gcode: planToGcode(plan, profile),
-      busy: profile.kinematics === 'FDM' && Boolean(api),
+      busy: Boolean(api),
       error: null,
       through: Math.max(0, plan.layers.length - 1),
+      resinLayers: null,
     });
     if (!api || profile.kinematics !== 'FDM') return;
     try {
@@ -361,6 +389,7 @@ export function App() {
             busy: false,
             error: result.error,
             through: parsed.layers.length - 1,
+            resinLayers: null,
           });
           return;
         }
@@ -605,6 +634,7 @@ export function App() {
               onImportFile={() => void importStlFile()}
               profile={profile}
               motionNote={slice.plan ? motionSummary(profile, slice.plan) : ''}
+              resinLayers={slice.resinLayers}
             />
             <input
               ref={fileInput}
