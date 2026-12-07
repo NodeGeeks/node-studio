@@ -301,6 +301,43 @@ describe('POST /v1/design/chat', () => {
     assert.equal(image.image.format, 'png');
     assert.deepEqual(image.image.source && 'bytes' in image.image.source ? image.image.source.bytes : undefined, png);
   });
+
+  it('accepts an inline reference image and does not store the bytes', async () => {
+    const store = createMemoryStore();
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const { runtime, sent } = runtimeWith({
+      store,
+      streamEvents: [{ contentBlockDelta: { delta: { text: 'Noted.' }, contentBlockIndex: 0 } }],
+    });
+    const result = await handleChat(
+      post({
+        printerProfile: ender,
+        messages: [
+          {
+            role: 'user',
+            content: 'Match this sketch',
+            images: [{ contentType: 'image/png', dataBase64: png }],
+          },
+        ],
+      }),
+      runtime,
+    );
+    assert.equal(result.statusCode, 200);
+    const last = sent.stream[0]?.input.messages?.[0];
+    const image = last?.content?.find((block) => 'image' in block && block.image);
+    assert.ok(image && 'image' in image && image.image);
+    assert.equal(image.image.format, 'png');
+    const bytes = image.image.source && 'bytes' in image.image.source ? image.image.source.bytes : undefined;
+    assert.ok(bytes && bytes.length > 8);
+    const events = parseSse(result.body);
+    const session = events.find((event) => event.type === 'session' || event.type === 'done');
+    assert.ok(session && 'sessionId' in session);
+    const saved = await store.getSession('user-1', session.sessionId);
+    assert.ok(saved);
+    assert.equal(JSON.stringify(saved).includes(png), false);
+    assert.equal(saved.messages.some((message) => message.images), false);
+  });
 });
 
 describe('POST /v1/design/generate', () => {

@@ -50,6 +50,7 @@ export {
   apiRoutes,
   chatMessageSchema,
   chatRoleSchema,
+  inlineReferenceImageSchema,
   designChatRequestSchema,
   designChatStreamEventSchema,
   designGenerateRequestSchema,
@@ -63,6 +64,7 @@ export {
 export type {
   ChatMessage,
   ChatRole,
+  InlineReferenceImage,
   DesignChatRequest,
   DesignChatStreamEvent,
   DesignGenerateRequest,

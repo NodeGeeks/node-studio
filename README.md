@@ -19,7 +19,7 @@ npm test
 npm run synth
 ```
 
-`npm run dev` opens the Electron desktop app. It needs a display. With no stack outputs configured, the window runs in local bypass: the node canvas, FDM and MSLA beds, and a local Meshy mock. It does not call AWS.
+`npm run dev` opens the Electron desktop app. It needs a display. With no `nodestudio.config.json`, the header says **Local bypass** and Meshy says **Local mock**. Chat and **Generate Model on Plate** stay on this computer. They do not call AWS.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
@@ -95,7 +95,7 @@ To call a deployed stack, copy `packages/desktop/nodestudio.config.example.json`
 - `UserPoolClientId`
 - `ApiEndpointUrl`
 
-Add `CognitoDomain`, the hosted UI prefix (for example `nodestudio-<account-id>`). That prefix is not a stack output and it is not a secret. Do not add a client secret. The app client is public. **Sign in** opens the Cognito hosted UI with PKCE and the redirect `nodestudio://auth/callback`. The ID token authorizes `POST /v1/design/chat` (SSE) and `POST /v1/design/generate`. The same values can be set with `NODESTUDIO_USER_POOL_ID`, `NODESTUDIO_USER_POOL_CLIENT_ID`, `NODESTUDIO_API_ENDPOINT_URL`, and `NODESTUDIO_COGNITO_DOMAIN`.
+Add `CognitoDomain`, the hosted UI prefix (for example `nodestudio-<account-id>`). That prefix is not a stack output and it is not a secret. Do not add a client secret. The app client is public. **Sign in** opens the Cognito hosted UI with PKCE and the redirect `nodestudio://auth/callback`. After sign-in, Meshy says **Live API**. **Send** posts `POST /v1/design/chat` as server-sent events, and **Generate Model on Plate** posts `POST /v1/design/generate`. Both requests send the Cognito ID token as a bearer token. **Attach image** adds one png, jpeg, gif, or webp reference picture to that turn. The picture bytes go in the request. They are not written into the repo. The same four values can be set with `NODESTUDIO_USER_POOL_ID`, `NODESTUDIO_USER_POOL_CLIENT_ID`, `NODESTUDIO_API_ENDPOINT_URL`, and `NODESTUDIO_COGNITO_DOMAIN`.
 
 **Use local bypass** stays available when outputs are present, so the canvas and export still run if sign-in is not set up. Tokens are encrypted with `safeStorage` when the OS provides it.
 
