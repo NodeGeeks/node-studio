@@ -1,5 +1,25 @@
-import { nodeGraphSchema, printerProfileSchema, type NodeGraph, type PrinterProfile } from '@nodestudio/shared';
+import {
+  nodeGraphSchema,
+  printerProfileSchema,
+  resourceIdSchema,
+  type NodeGraph,
+  type PrinterProfile,
+} from '@nodestudio/shared';
 import { z } from 'zod';
+
+const plateModelSchema = z
+  .object({
+    id: resourceIdSchema,
+    name: z.string().trim().min(1).max(120),
+    graph: nodeGraphSchema,
+    offsetMm: z
+      .object({
+        x: z.number().finite(),
+        y: z.number().finite(),
+      })
+      .strict(),
+  })
+  .strict();
 
 export const projectFileSchema = z
   .object({
@@ -7,6 +27,7 @@ export const projectFileSchema = z
     version: z.literal(1),
     printerProfile: printerProfileSchema,
     graph: nodeGraphSchema,
+    models: z.array(plateModelSchema).max(32).optional(),
   })
   .strict();
 
@@ -15,6 +36,7 @@ export type ProjectFile = z.infer<typeof projectFileSchema>;
 export function serializeProject(project: {
   printerProfile: PrinterProfile;
   graph: NodeGraph;
+  models?: z.infer<typeof plateModelSchema>[];
 }): string {
   return JSON.stringify(
     projectFileSchema.parse({
@@ -22,6 +44,7 @@ export function serializeProject(project: {
       version: 1,
       printerProfile: project.printerProfile,
       graph: project.graph,
+      ...(project.models ? { models: project.models } : {}),
     }),
     null,
     2,

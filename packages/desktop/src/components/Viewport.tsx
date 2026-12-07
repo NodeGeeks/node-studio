@@ -1,11 +1,23 @@
-import { OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { Edges, OrbitControls } from '@react-three/drei';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { BuildVolumeMm, Kinematics } from '@nodestudio/shared';
-import type { CompiledMesh, GeometryNotice } from '../geometry/mesh';
+import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh';
+import type { PlateOffset } from '../plate/plate';
+import { sampleCatalog, type SampleKind } from '../plate/samples';
 import type { SliceLayer } from '../slicer/slice-plan';
 import { PrintBed } from './PrintBed';
+
+const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+export interface ViewportModel {
+  id: string;
+  name: string;
+  mesh: CompiledMesh;
+  offsetMm: PlateOffset;
+  selected: boolean;
+}
 
 function toThreePositions(positions: Float32Array): Float32Array {
   const out = new Float32Array(positions.length);
@@ -20,27 +32,219 @@ function toThreePositions(positions: Float32Array): Float32Array {
   return out;
 }
 
-function MeshView({ mesh, kinematics, faded }: { mesh: CompiledMesh; kinematics: Kinematics; faded: boolean }) {
+function selectionSegments(bounds: MeshBounds): Float32Array {
+  const pad = 0.8;
+  const x0 = bounds.min.x - pad;
+  const x1 = bounds.max.x + pad;
+  const y0 = bounds.min.z - pad;
+  const y1 = bounds.max.z + pad;
+  const z0 = bounds.min.y - pad;
+  const z1 = bounds.max.y + pad;
+  const corners = [
+    [x0, y0, z0],
+    [x1, y0, z0],
+    [x1, y0, z1],
+    [x0, y0, z1],
+    [x0, y1, z0],
+    [x1, y1, z0],
+    [x1, y1, z1],
+    [x0, y1, z1],
+  ];
+  const edges = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 0],
+    [4, 5],
+    [5, 6],
+    [6, 7],
+    [7, 4],
+    [0, 4],
+    [1, 5],
+    [2, 6],
+    [3, 7],
+  ];
+  const data = new Float32Array(edges.length * 6);
+  let cursor = 0;
+  for (const pair of edges) {
+    const start = pair[0];
+    const end = pair[1];
+    if (start === undefined || end === undefined) continue;
+    const a = corners[start];
+    const b = corners[end];
+    if (!a || !b) continue;
+    data[cursor++] = a[0] ?? 0;
+    data[cursor++] = a[1] ?? 0;
+    data[cursor++] = a[2] ?? 0;
+    data[cursor++] = b[0] ?? 0;
+    data[cursor++] = b[1] ?? 0;
+    data[cursor++] = b[2] ?? 0;
+  }
+  return data;
+}
+
+function setOrbitEnabled(controls: unknown, enabled: boolean): void {
+  if (controls && typeof controls === 'object' && 'enabled' in controls) {
+    (controls as { enabled: boolean }).enabled = enabled;
+  }
+}
+
+function bedPointFromRay(ray: THREE.Ray): THREE.Vector3 | null {
+  const point = new THREE.Vector3();
+  return ray.intersectPlane(bedPlane, point) ? point : null;
+}
+
+function ModelView({
+  model,
+  kinematics,
+  faded,
+  onSelect,
+  onMove,
+  onOpenMenu,
+}: {
+  model: ViewportModel;
+  kinematics: Kinematics;
+  faded: boolean;
+  onSelect: (id: string) => void;
+  onMove: (id: string, offset: PlateOffset) => void;
+  onOpenMenu: (id: string, clientX: number, clientY: number) => void;
+}) {
+  const camera = useThree((state) => state.camera);
+  const gl = useThree((state) => state.gl);
+  const controls = useThree((state) => state.controls);
+  const cameraRef = useRef(camera);
+  const glRef = useRef(gl);
+  const controlsRef = useRef(controls);
+  cameraRef.current = camera;
+  glRef.current = gl;
+  controlsRef.current = controls;
+
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(toThreePositions(mesh.positions), 3));
-    geo.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(toThreePositions(model.mesh.positions), 3));
+    geo.setIndex(new THREE.BufferAttribute(model.mesh.indices, 1));
     geo.computeVertexNormals();
     return geo;
-  }, [mesh]);
+  }, [model.mesh]);
 
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  const outline = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(selectionSegments(model.mesh.bounds), 3));
+    return geo;
+  }, [model.mesh.bounds]);
+
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      outline.dispose();
+    },
+    [geometry, outline],
+  );
 
   const resin = kinematics === 'MSLA';
+  const selected = model.selected;
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button === 2) {
+      event.stopPropagation();
+      setOrbitEnabled(controlsRef.current, false);
+      const enable = () => {
+        setOrbitEnabled(controlsRef.current, true);
+        window.removeEventListener('pointerup', enable);
+      };
+      window.addEventListener('pointerup', enable);
+      return;
+    }
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    onSelect(model.id);
+    if (!selected) return;
+    const origin = bedPointFromRay(event.ray);
+    if (!origin) return;
+    const start = { ...model.offsetMm };
+    setOrbitEnabled(controlsRef.current, false);
+
+    const move = (native: PointerEvent) => {
+      const rect = glRef.current.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((native.clientX - rect.left) / rect.width) * 2 - 1,
+        -((native.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, cameraRef.current);
+      const hit = bedPointFromRay(raycaster.ray);
+      if (!hit) return;
+      onMove(model.id, {
+        x: start.x + (hit.x - origin.x),
+        y: start.y + (hit.z - origin.z),
+      });
+    };
+    const end = () => {
+      setOrbitEnabled(controlsRef.current, true);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   return (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial
-        color={resin ? '#7ad7e2' : '#e39b3a'}
-        roughness={resin ? 0.28 : 0.48}
-        metalness={0.06}
-        transparent={faded}
-        opacity={faded ? 0.35 : 1}
-      />
+    <group position={[model.offsetMm.x, 0, model.offsetMm.y]}>
+      <mesh
+        geometry={geometry}
+        onPointerDown={onPointerDown}
+        onContextMenu={(event) => {
+          event.stopPropagation();
+          event.nativeEvent.preventDefault();
+          onOpenMenu(model.id, event.nativeEvent.clientX, event.nativeEvent.clientY);
+        }}
+      >
+        <meshStandardMaterial
+          color={selected ? (resin ? '#e7fbff' : '#ffe0b8') : resin ? '#7ad7e2' : '#e39b3a'}
+          emissive={selected ? (resin ? '#7ad7e2' : '#e39b3a') : '#000000'}
+          emissiveIntensity={selected ? 0.45 : 0}
+          roughness={resin ? 0.28 : 0.48}
+          metalness={0.06}
+          transparent={faded}
+          opacity={faded ? 0.35 : 1}
+        />
+        {selected ? <Edges color="#d6ff4a" threshold={20} /> : null}
+      </mesh>
+      {selected ? (
+        <lineSegments geometry={outline}>
+          <lineBasicMaterial color="#d6ff4a" />
+        </lineSegments>
+      ) : null}
+    </group>
+  );
+}
+
+function BedPicker({
+  volume,
+  onClear,
+}: {
+  volume: BuildVolumeMm;
+  onClear: () => void;
+}) {
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, 0, 0]}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const startX = event.nativeEvent.clientX;
+        const startY = event.nativeEvent.clientY;
+        const up = (native: PointerEvent) => {
+          window.removeEventListener('pointerup', up);
+          if (Math.hypot(native.clientX - startX, native.clientY - startY) < 4) onClear();
+        };
+        window.addEventListener('pointerup', up);
+      }}
+    >
+      <planeGeometry args={[volume.x, volume.y]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );
 }
@@ -111,38 +315,100 @@ export function Viewport({
   volume,
   kinematics,
   mesh,
+  models,
   notices,
   compiling,
   error,
   layers,
   layerThrough,
   onLayerThrough,
+  onSelect,
+  onMove,
+  onDelete,
+  onAdd,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
   mesh: CompiledMesh | null;
+  models: ViewportModel[];
   notices: GeometryNotice[];
   compiling: boolean;
   error: string | null;
   layers: SliceLayer[] | null;
   layerThrough: number;
   onLayerThrough: (index: number) => void;
+  onSelect: (id: string | null) => void;
+  onMove: (id: string, offset: PlateOffset) => void;
+  onDelete: (id: string) => void;
+  onAdd: (kind: SampleKind) => void;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   const resin = kinematics === 'MSLA';
   const bedLabel = resin
     ? `MSLA bed ${volume.x} × ${volume.y} × ${volume.z} mm`
     : `FDM bed ${volume.x} × ${volume.y} × ${volume.z} mm`;
   const outside = notices.some((notice) => notice.code === 'outside-bed');
+  const selected = models.find((model) => model.selected) ?? null;
+  const faded = Boolean(layers && layers.length > 0);
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = () => setMenu(null);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [menu]);
+
+  const openMenu = (id: string, clientX: number, clientY: number) => {
+    const rect = frame.current?.getBoundingClientRect();
+    const model = models.find((item) => item.id === id);
+    if (!rect || !model) return;
+    onSelect(id);
+    setMenu({
+      id,
+      name: model.name,
+      x: Math.max(8, Math.min(clientX - rect.left, rect.width - 148)),
+      y: Math.max(8, Math.min(clientY - rect.top, rect.height - 78)),
+    });
+  };
 
   return (
-    <div className="relative h-full min-h-0 w-full bg-[#14120f]">
-      <Canvas camera={{ position: [160, 150, 180], fov: 40, near: 0.1, far: 8000 }} gl={{ antialias: true }}>
+    <div
+      ref={frame}
+      className="relative h-full min-h-0 w-full bg-[#14120f]"
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <Canvas
+        camera={{ position: [160, 150, 180], fov: 40, near: 0.1, far: 8000 }}
+        gl={{ antialias: true }}
+        onPointerMissed={() => {
+          onSelect(null);
+          setMenu(null);
+        }}
+      >
         <color attach="background" args={['#14120f']} />
         <ambientLight intensity={0.55} />
         <directionalLight position={[volume.x, volume.z, volume.y]} intensity={1.35} />
         <directionalLight position={[-volume.x * 0.4, volume.z * 0.4, -volume.y]} intensity={0.35} />
         <PrintBed volume={volume} kinematics={kinematics} />
-        {mesh ? <MeshView mesh={mesh} kinematics={kinematics} faded={Boolean(layers && layers.length > 0)} /> : null}
+        <BedPicker
+          volume={volume}
+          onClear={() => {
+            onSelect(null);
+            setMenu(null);
+          }}
+        />
+        {models.map((model) => (
+          <ModelView
+            key={model.id}
+            model={model}
+            kinematics={kinematics}
+            faded={faded}
+            onSelect={onSelect}
+            onMove={onMove}
+            onOpenMenu={openMenu}
+          />
+        ))}
         {layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
@@ -152,7 +418,48 @@ export function Viewport({
           {bedLabel}
         </p>
         <p className="text-[#b3a89a]">Z up · bed center is the origin</p>
+        <p className="text-[#d6ff4a]" data-selected-model>
+          {selected ? `${selected.name} selected` : 'Click a model to select it'}
+        </p>
       </div>
+      <div className="absolute right-3 top-3 z-10 flex flex-col items-stretch gap-1">
+        <p className="text-xs text-[#b3a89a]">Add model</p>
+        {sampleCatalog.map((item) => (
+          <button
+            key={item.kind}
+            type="button"
+            title={item.title}
+            data-add-model={item.kind}
+            className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2.5 py-1 text-left text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+            onClick={() => onAdd(item.kind)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {menu ? (
+        <div
+          className="absolute z-30 min-w-36 rounded border border-[#3a342c] bg-[#1c1915] p-1 shadow-lg"
+          style={{ left: menu.x, top: menu.y }}
+          role="menu"
+          data-model-menu={menu.id}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <p className="px-2 py-1 text-xs text-[#b3a89a]">{menu.name}</p>
+          <button
+            type="button"
+            role="menuitem"
+            data-model-action="delete"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            onClick={() => {
+              onDelete(menu.id);
+              setMenu(null);
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      ) : null}
       {layers && layers.length > 0 ? (
         <label className="absolute bottom-16 left-4 right-4 max-w-md text-xs text-[#d6ff4a]">
           <span className="mb-1 block">

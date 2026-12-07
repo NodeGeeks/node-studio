@@ -72,7 +72,7 @@ Saved profiles live in the Electron user-data file `machine-state.json`. The lis
 
 **Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
 
-The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`.
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Delete**. Drag a selected model to move it. The move stays inside the active build volume on both the FDM bed and the MSLA vat. **Add model** places a sphere, a stepped pyramid, a small D&D character, or a Benchy-style boat. Each one is a NodeGraph the compiler builds in the app. Nothing is downloaded.
 
 Local defaults:
 

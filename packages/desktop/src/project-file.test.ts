@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createCatalogModel } from './plate/samples.js';
+import { createInitialPlate } from './plate/plate.js';
 import { defaultFdmProfile, defaultMslaProfile } from './profiles.js';
 import { parseProject, serializeProject } from './project-file.js';
 import { createSampleGraph } from './sample-graph.js';
@@ -21,6 +23,19 @@ describe('project files', () => {
     assert.equal(parsed.printerProfile.kinematics, 'MSLA');
     assert.equal(parsed.printerProfile.xyResolutionMicrons, 35);
     assert.deepEqual(parsed.printerProfile.buildVolumeMm, { x: 150, y: 80, z: 175 });
+  });
+
+  it('round-trips every model on the plate', () => {
+    const sample = createInitialPlate().models[0];
+    assert.ok(sample);
+    const models = [sample, createCatalogModel('pyramid', 'pyramid')];
+    const parsed = parseProject(
+      serializeProject({ printerProfile: defaultFdmProfile, graph: sample.graph, models }),
+    );
+    assert.equal(parsed.models?.length, 2);
+    assert.equal(parsed.models?.[1]?.name, 'Pyramid');
+    assert.equal(parsed.models?.[1]?.graph.nodes.length, models[1]?.graph.nodes.length);
+    assert.deepEqual(parsed.models?.[1]?.offsetMm, { x: 0, y: 0 });
   });
 
   it('rejects a file that is not a NodeStudio project', () => {

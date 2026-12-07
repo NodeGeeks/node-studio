@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { NodeGraph } from '@nodestudio/shared';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
 import { Meshy } from './components/Meshy';
@@ -16,7 +15,24 @@ import type { NodeStudioAPI } from './node-studio-api';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
 import { parseProject, serializeProject } from './project-file';
 import { activeProfile, replaceActive, type ProfileLibrary } from './profiles';
-import { createSampleGraph } from './sample-graph';
+import {
+  addPlateModel,
+  clampPlate,
+  createInitialPlate,
+  deleteModel,
+  emptyCanvasGraph,
+  mergeMeshes,
+  moveModel,
+  nextModelId,
+  offsetBounds,
+  placedMesh,
+  plateFromSaved,
+  selectModel,
+  setGeneratedGraph,
+  updateModelGraph,
+  type PlateState,
+} from './plate/plate';
+import { catalogBounds, createCatalogModel, type SampleKind } from './plate/samples';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
 
@@ -74,19 +90,45 @@ export function App() {
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
   const [slice, setSlice] = useState<SliceView>({ plan: null, gcode: null, busy: false, error: null, through: 0 });
-  const [graph, setGraph] = useState<NodeGraph>(() => createSampleGraph());
-  const [compileGraph, setCompileGraph] = useState<NodeGraph>(graph);
+  const [plate, setPlate] = useState<PlateState>(() => createInitialPlate());
   const [label, setLabel] = useState('Sample plate');
   const [profileError, setProfileError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [mesh, setMesh] = useState<CompiledMesh | null>(null);
+  const [meshes, setMeshes] = useState<Record<string, CompiledMesh>>({});
   const [compileNotices, setCompileNotices] = useState<GeometryNotice[]>([]);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compiling, setCompiling] = useState(true);
+  const [compileKey, setCompileKey] = useState<string | null>(null);
 
   const profile = activeProfile(library);
   const api = desktopApi();
-  const meshToken = mesh ? `${mesh.triangleCount}:${mesh.bounds.max.z}` : 'none';
+  const graphKey = plate.models.map((model) => `${model.id}:${JSON.stringify(model.graph)}`).join('\n');
+  const selected = plate.models.find((model) => model.id === plate.selectedId) ?? null;
+  const mesh = useMemo(() => {
+    const parts: CompiledMesh[] = [];
+    for (const model of plate.models) {
+      const compiled = meshes[model.id];
+      if (!compiled) continue;
+      parts.push(placedMesh(compiled, model.offsetMm));
+    }
+    return mergeMeshes(parts);
+  }, [meshes, plate.models]);
+  const meshToken = mesh
+    ? `${mesh.triangleCount}:${mesh.bounds.min.x}:${mesh.bounds.min.y}:${mesh.bounds.max.x}:${mesh.bounds.max.y}:${mesh.bounds.max.z}`
+    : 'none';
+  const viewModels = plate.models.flatMap((model) => {
+    const compiled = meshes[model.id];
+    if (!compiled) return [];
+    return [
+      {
+        id: model.id,
+        name: model.name,
+        mesh: compiled,
+        offsetMm: model.offsetMm,
+        selected: model.id === plate.selectedId,
+      },
+    ];
+  });
   const localBypass = auth.config.api === 'mock' || auth.bypass;
   const designMode = localBypass ? 'mock' : 'live';
   const client = useMemo(
@@ -100,35 +142,47 @@ export function App() {
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setCompileGraph((current) => (current === graph ? current : graph));
-    }, 80);
+    const timer = window.setTimeout(() => setCompileKey(graphKey), 80);
     return () => window.clearTimeout(timer);
-  }, [graph]);
+  }, [graphKey]);
 
   useEffect(() => {
+    if (compileKey === null) return undefined;
     let cancel = false;
+    const models = plate.models;
     setCompiling(true);
-    compileNodeGraph(compileGraph)
-      .then((result) => {
-        if (cancel) return;
-        setMesh(result.mesh);
-        setCompileNotices(result.notices);
-        setCompileError(null);
-      })
-      .catch((error: unknown) => {
-        if (cancel) return;
-        setMesh(null);
-        setCompileNotices([]);
-        setCompileError(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        if (!cancel) setCompiling(false);
-      });
+    void (async () => {
+      const next: Record<string, CompiledMesh> = {};
+      const notices: GeometryNotice[] = [];
+      let failed: string | null = null;
+      for (const model of models) {
+        try {
+          const result = await compileNodeGraph(model.graph);
+          if (cancel) return;
+          if (result.mesh) next[model.id] = result.mesh;
+          notices.push(...result.notices);
+        } catch (error: unknown) {
+          failed = error instanceof Error ? error.message : String(error);
+        }
+      }
+      if (cancel) return;
+      setMeshes(next);
+      setCompileNotices(notices);
+      setCompileError(failed);
+      setCompiling(false);
+    })();
     return () => {
       cancel = true;
     };
-  }, [compileGraph]);
+    // compileKey already encodes every model graph. Offset changes must not recompile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compileKey]);
+
+  useEffect(() => {
+    const boundsById: Record<string, CompiledMesh['bounds']> = {};
+    for (const [id, compiled] of Object.entries(meshes)) boundsById[id] = compiled.bounds;
+    setPlate((current) => clampPlate(current, boundsById, profile.buildVolumeMm));
+  }, [meshes, profile.buildVolumeMm]);
 
   useEffect(() => {
     let cancel = false;
@@ -199,15 +253,23 @@ export function App() {
   }, [api, link.host, link.port, watching]);
 
   const notices = useMemo(() => {
-    const printerNotices = [...featureNotices(graph, profile)];
-    if (mesh) printerNotices.push(...bedNotices(mesh.bounds, profile));
+    const printerNotices: GeometryNotice[] = [];
+    for (const model of plate.models) {
+      printerNotices.push(...featureNotices(model.graph, profile));
+      const compiled = meshes[model.id];
+      if (compiled) printerNotices.push(...bedNotices(offsetBounds(compiled.bounds, model.offsetMm), profile));
+    }
     return [...compileNotices, ...printerNotices];
-  }, [compileNotices, graph, mesh, profile]);
+  }, [compileNotices, meshes, plate.models, profile]);
 
   async function onSave(): Promise<void> {
     if (!api) return;
     try {
-      const contents = serializeProject({ printerProfile: profile, graph });
+      const contents = serializeProject({
+        printerProfile: profile,
+        graph: selected?.graph ?? plate.models[0]?.graph ?? emptyCanvasGraph(),
+        models: plate.models,
+      });
       const result = await api.saveProject(contents);
       if (!result.canceled && result.filePath) {
         setLabel(basename(result.filePath));
@@ -225,7 +287,7 @@ export function App() {
       if (result.canceled || !result.contents) return;
       const project = parseProject(result.contents);
       setLibrary((current) => replaceActive(current, project.printerProfile));
-      setGraph(project.graph);
+      setPlate(plateFromSaved(project.graph, project.models));
       setLabel(basename(result.filePath ?? 'project.nodestudio'));
       setProfileError(null);
       setFileError(null);
@@ -346,7 +408,7 @@ export function App() {
           </ToolbarButton>
           <ToolbarButton
             onClick={() => {
-              setGraph(createSampleGraph());
+              setPlate(createInitialPlate());
               setLabel('Sample plate');
               setFileError(null);
             }}
@@ -396,16 +458,49 @@ export function App() {
               volume={profile.buildVolumeMm}
               kinematics={profile.kinematics}
               mesh={mesh}
+              models={viewModels}
               notices={notices}
               compiling={compiling}
               error={compileError}
               layers={slice.plan?.layers ?? null}
               layerThrough={slice.through}
               onLayerThrough={(through) => setSlice((current) => ({ ...current, through }))}
+              onSelect={(id) => setPlate((current) => selectModel(current, id))}
+              onMove={(id, offset) => {
+                const compiled = meshes[id];
+                if (!compiled) return;
+                setPlate((current) => moveModel(current, id, offset, compiled.bounds, profile.buildVolumeMm));
+              }}
+              onDelete={(id) => setPlate((current) => deleteModel(current, id))}
+              onAdd={(kind: SampleKind) => {
+                setPlate((current) => {
+                  const id = nextModelId(current, kind);
+                  return addPlateModel(
+                    current,
+                    createCatalogModel(kind, id),
+                    catalogBounds(kind),
+                    profile.buildVolumeMm,
+                  );
+                });
+                setFileError(null);
+              }}
             />
           </div>
-          <div className="min-h-64 flex-1 border-t border-[#3a342c]">
-            <NodeCanvas graph={graph} profile={profile} onChange={setGraph} />
+          <div className="flex min-h-64 flex-1 flex-col border-t border-[#3a342c]">
+            <p className="border-b border-[#3a342c] px-3 py-1 text-xs text-[#b3a89a]">
+              {selected ? `Editing ${selected.name}` : 'Select a model on the bed to edit its nodes.'}
+            </p>
+            <div className="min-h-0 flex-1">
+            <NodeCanvas
+              key={selected?.id ?? 'none'}
+              graph={selected?.graph ?? emptyCanvasGraph()}
+              profile={profile}
+              onChange={(graph) => {
+                if (!selected) return;
+                setPlate((current) => updateModelGraph(current, selected.id, graph));
+              }}
+            />
+            </div>
           </div>
         </div>
         <Meshy
@@ -413,7 +508,7 @@ export function App() {
           client={client}
           disabled={!auth.ready}
           onGraph={(next) => {
-            setGraph(next);
+            setPlate((current) => setGeneratedGraph(current, next));
             setLabel('Generated part');
             setFileError(null);
           }}
