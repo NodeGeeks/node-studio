@@ -35,6 +35,7 @@ import {
 } from './plate/plate';
 import { sampleStlCatalog } from './plate/sample-files';
 import type { SampleKind } from './plate/samples';
+import { motionSummary } from './slicer/axis-motion';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
 
@@ -502,7 +503,9 @@ export function App() {
           onInvalid={(message) => setProfileError(message || null)}
           canSlice={Boolean(mesh) && !compiling}
           slicing={slice.busy}
-          sliceNote={[slice.plan?.note, slice.error].filter((item) => item && item.length > 0).join(' ')}
+          sliceNote={[slice.plan?.note, slice.plan ? motionSummary(profile, slice.plan) : '', slice.error]
+            .filter((item) => item && item.length > 0)
+            .join(' ')}
           onSlice={() => void onSlice()}
           link={link}
           onLink={(next) => {
@@ -542,6 +545,8 @@ export function App() {
               onDelete={(id) => setPlate((current) => deleteModel(current, id))}
               onAdd={(kind: SampleKind) => void importSample(kind)}
               onImportFile={() => void importStlFile()}
+              profile={profile}
+              motionNote={slice.plan ? motionSummary(profile, slice.plan) : ''}
             />
             <input
               ref={fileInput}

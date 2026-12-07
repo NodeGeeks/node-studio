@@ -2,7 +2,8 @@ import { Edges, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { BuildVolumeMm, Kinematics } from '@nodestudio/shared';
+import type { BuildVolumeMm, Kinematics, PrinterProfile } from '@nodestudio/shared';
+import { heatmapLegend, meshHeatColors, type HeatmapMode } from '../geometry/heatmaps';
 import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh';
 import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
@@ -99,6 +100,8 @@ function ModelView({
   model,
   kinematics,
   faded,
+  heatmap,
+  profile,
   onSelect,
   onMove,
   onOpenMenu,
@@ -107,6 +110,8 @@ function ModelView({
   model: ViewportModel;
   kinematics: Kinematics;
   faded: boolean;
+  heatmap: HeatmapMode;
+  profile: PrinterProfile;
   onSelect: (id: string) => void;
   onMove: (id: string, offset: PlateOffset) => void;
   onOpenMenu: (id: string, clientX: number, clientY: number) => void;
@@ -136,6 +141,19 @@ function ModelView({
     return geo;
   }, [model.mesh.bounds]);
 
+  const colors = useMemo(
+    () => (heatmap === 'off' ? null : meshHeatColors(model.mesh, heatmap, profile)),
+    [heatmap, model.mesh, profile],
+  );
+
+  useEffect(() => {
+    if (!colors) {
+      geometry.deleteAttribute('color');
+      return;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }, [colors, geometry]);
+
   useEffect(
     () => () => {
       geometry.dispose();
@@ -146,6 +164,7 @@ function ModelView({
 
   const resin = kinematics === 'MSLA';
   const selected = model.selected;
+  const showHeat = colors !== null;
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     if (event.button === 2) {
@@ -210,15 +229,19 @@ function ModelView({
           onOpenMenu(model.id, event.nativeEvent.clientX, event.nativeEvent.clientY);
         }}
       >
-        <meshStandardMaterial
-          color={selected ? (resin ? '#e7fbff' : '#ffe0b8') : resin ? '#7ad7e2' : '#e39b3a'}
-          emissive={selected ? (resin ? '#7ad7e2' : '#e39b3a') : '#000000'}
-          emissiveIntensity={selected ? 0.45 : 0}
-          roughness={resin ? 0.28 : 0.48}
-          metalness={0.06}
-          transparent={faded}
-          opacity={faded ? 0.35 : 1}
-        />
+        {showHeat ? (
+          <meshBasicMaterial vertexColors toneMapped={false} />
+        ) : (
+          <meshStandardMaterial
+            color={selected ? (resin ? '#e7fbff' : '#ffe0b8') : resin ? '#7ad7e2' : '#e39b3a'}
+            emissive={selected ? (resin ? '#7ad7e2' : '#e39b3a') : '#000000'}
+            emissiveIntensity={selected ? 0.45 : 0}
+            roughness={resin ? 0.28 : 0.48}
+            metalness={0.06}
+            transparent={faded}
+            opacity={faded ? 0.35 : 1}
+          />
+        )}
         {selected ? <Edges color="#d6ff4a" threshold={20} /> : null}
       </mesh>
       {selected ? (
@@ -390,9 +413,13 @@ export function Viewport({
   onDelete,
   onAdd,
   onImportFile,
+  profile,
+  motionNote,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
+  profile: PrinterProfile;
+  motionNote: string;
   mesh: CompiledMesh | null;
   models: ViewportModel[];
   notices: GeometryNotice[];
@@ -412,6 +439,8 @@ export function Viewport({
   const [menu, setMenu] = useState<
     { kind: 'model'; id: string; name: string; x: number; y: number } | { kind: 'add'; x: number; y: number } | null
   >(null);
+  const [heatmap, setHeatmap] = useState<HeatmapMode>('off');
+  const legend = heatmapLegend(heatmap, profile);
   const resin = kinematics === 'MSLA';
   const bedLabel = resin
     ? `MSLA bed ${volume.x} × ${volume.y} × ${volume.z} mm`
@@ -504,6 +533,8 @@ export function Viewport({
             onHit={() => {
               hitModel.current = true;
             }}
+            heatmap={heatmap}
+            profile={profile}
           />
         ))}
         {layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
@@ -518,6 +549,38 @@ export function Viewport({
         <p className="text-[#d6ff4a]" data-selected-model>
           {selected ? `${selected.name} selected` : 'Click a model to select it'}
         </p>
+      </div>
+      <div className="absolute left-4 top-24 z-10 flex max-w-xs flex-col gap-1" data-heatmap-controls>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            data-heatmap="overhang"
+            aria-pressed={heatmap === 'overhang'}
+            className={`rounded border px-2 py-1 text-xs ${heatmap === 'overhang' ? 'border-[#d6ff4a] text-[#d6ff4a]' : 'border-[#3a342c] bg-[#1c1915]/90 text-[#f4efe6]'}`}
+            onClick={() => setHeatmap((current) => (current === 'overhang' ? 'off' : 'overhang'))}
+          >
+            Overhang
+          </button>
+          <button
+            type="button"
+            data-heatmap="walls"
+            aria-pressed={heatmap === 'walls'}
+            className={`rounded border px-2 py-1 text-xs ${heatmap === 'walls' ? 'border-[#d6ff4a] text-[#d6ff4a]' : 'border-[#3a342c] bg-[#1c1915]/90 text-[#f4efe6]'}`}
+            onClick={() => setHeatmap((current) => (current === 'walls' ? 'off' : 'walls'))}
+          >
+            Wall thickness
+          </button>
+        </div>
+        {legend ? (
+          <p className="rounded border border-[#3a342c] bg-[#1c1915]/90 p-2 text-[10px] leading-snug text-[#b3a89a]" data-heatmap-legend>
+            {legend.detail}
+          </p>
+        ) : null}
+        {motionNote ? (
+          <p className="rounded border border-[#3a342c] bg-[#1c1915]/90 p-2 text-[10px] leading-snug text-[#f4efe6]" data-motion-estimate>
+            {motionNote}
+          </p>
+        ) : null}
       </div>
       <div className="absolute right-3 top-3 z-10 flex flex-col items-stretch gap-1">
         <p className="text-xs text-[#b3a89a]">Add model</p>
