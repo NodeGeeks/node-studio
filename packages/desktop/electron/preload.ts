@@ -1,9 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   ipcChannels,
+  type ControlPrintRequest,
   type ExportGcodeRequest,
   type ExportMeshRequest,
   type NodeStudioAPI,
+  type PrintOnPrinterRequest,
   type SliceMeshRequest,
   type TokenExchangeRequest,
 } from '../src/node-studio-api';
@@ -41,6 +43,8 @@ const api: NodeStudioAPI = {
   readMachine: () => ipcRenderer.invoke(ipcChannels.readMachine),
   writeMachine: (contents) => ipcRenderer.invoke(ipcChannels.writeMachine, contents),
   queryPrinter: (address: PrinterAddress) => ipcRenderer.invoke(ipcChannels.queryPrinter, address),
+  printOnPrinter: (request: PrintOnPrinterRequest) => ipcRenderer.invoke(ipcChannels.printOnPrinter, request),
+  controlPrint: (request: ControlPrintRequest) => ipcRenderer.invoke(ipcChannels.controlPrint, request),
   secureStore: {
     available: () => ipcRenderer.invoke(ipcChannels.secureAvailable),
     encrypt: (plainText) => ipcRenderer.invoke(ipcChannels.secureEncrypt, plainText),

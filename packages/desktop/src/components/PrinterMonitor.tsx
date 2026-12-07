@@ -43,16 +43,28 @@ export function PrinterMonitor({
   link,
   monitor,
   watching,
+  resin,
+  canSend,
+  sending,
   onLink,
   onConnect,
   onDisconnect,
+  onSend,
+  onPause,
+  onResume,
 }: {
   link: PrinterLink;
   monitor: PrinterMonitorState;
   watching: boolean;
+  resin: boolean;
+  canSend: boolean;
+  sending: boolean;
   onLink: (link: PrinterLink) => void;
   onConnect: () => void;
   onDisconnect: () => void;
+  onSend: () => void;
+  onPause: () => void;
+  onResume: () => void;
 }) {
   const camera = parseCameraUrl(link.cameraUrl);
   const cameraMessage = link.cameraUrl.trim().length > 0 && !camera.ok ? camera.message : null;
@@ -94,8 +106,17 @@ export function PrinterMonitor({
           <p className="text-sm text-[#f4efe6]" data-printer-connection={monitor.connection} data-printer-activity={monitor.activity}>
             {monitorLabel(monitor)}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{monitor.detail}</p>
-          <div className="mt-2 flex gap-2">
+          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]" data-printer-detail>
+            {monitor.detail}
+          </p>
+          {monitor.connection === 'connected' &&
+          (monitor.activity === 'printing' || monitor.activity === 'paused') &&
+          monitor.progress !== null ? (
+            <div className="mt-2 h-1.5 overflow-hidden rounded bg-[#3a342c]" data-print-progress={monitor.progress}>
+              <div className="h-full bg-[#d6ff4a]" style={{ width: `${Math.round(monitor.progress * 100)}%` }} />
+            </div>
+          ) : null}
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a]"
@@ -111,7 +132,37 @@ export function PrinterMonitor({
             >
               Disconnect
             </button>
+            {resin ? null : (
+              <button
+                type="button"
+                data-send-print
+                className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
+                disabled={!canSend || monitor.connection !== 'connected' || sending}
+                onClick={onSend}
+              >
+                {sending ? 'Sending…' : 'Send print'}
+              </button>
+            )}
+            {monitor.connection === 'connected' && monitor.activity === 'printing' ? (
+              <button type="button" data-pause-print className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]" onClick={onPause}>
+                Pause
+              </button>
+            ) : null}
+            {monitor.connection === 'connected' && monitor.activity === 'paused' ? (
+              <button type="button" data-resume-print className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]" onClick={onResume}>
+                Resume
+              </button>
+            ) : null}
           </div>
+          <p className="mt-2 text-xs leading-relaxed text-[#b3a89a]" data-print-note>
+            {resin
+              ? 'Resin stays on this computer. Moonraker receives FDM G-code.'
+              : monitor.connection === 'disconnected'
+                ? 'Connect before sending. A disconnected host does not start a print.'
+                : canSend
+                  ? 'Send print uploads this FDM G-code and starts it.'
+                  : 'Slice an FDM file, then send it.'}
+          </p>
         </div>
         <CameraView url={camera.ok ? camera.url : ''} />
       </div>
