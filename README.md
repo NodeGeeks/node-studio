@@ -72,7 +72,13 @@ Saved profiles live in the Electron user-data file `machine-state.json`. The lis
 
 **Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
 
-The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Delete**. Drag a selected model to move it. The move stays inside the active build volume on both the FDM bed and the MSLA vat. **Add model** places a sphere, a stepped pyramid, a small D&D character, or a Benchy-style boat. Each one is a NodeGraph the compiler builds in the app. Nothing is downloaded.
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Delete**. Drag a selected model to move it. The move stays inside the active build volume on both the FDM bed and the MSLA vat.
+
+Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and Benchy-style boat, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere.
+
+After **Slice**, the layer slider shows a filled picture of that layer on the bed, next to the toolpath lines.
+
+**Print** on an FDM profile is speed, hotend temperature, and bed temperature. On an MSLA profile it is the light exposure time. The other process's settings stay hidden. The values are saved with the printer profile.
 
 Local defaults:
 

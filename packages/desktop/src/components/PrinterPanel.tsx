@@ -1,5 +1,5 @@
 import type { AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
-import { printerProfileSchema } from '@nodestudio/shared';
+import { printerProfileSchema, visiblePrintSettings } from '@nodestudio/shared';
 import type { PrinterLink } from '../machine-state';
 import type { PrinterMonitorState } from '../printer/moonraker';
 import { featureFloor } from '../geometry/process-rules';
@@ -286,6 +286,58 @@ export function PrinterPanel({
           onChange={(nozzleDiameterMm) => commit({ ...profile, nozzleDiameterMm })}
         />
       )}
+      <div className="space-y-2" data-print-settings={profile.kinematics}>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Print</h3>
+        {visiblePrintSettings(profile.kinematics).speed ? (
+          <Field
+            label="Print speed"
+            unit="mm/s"
+            min={1}
+            max={500}
+            step={5}
+            value={profile.printSpeedMmS}
+            onChange={(printSpeedMmS) => commit({ ...profile, printSpeedMmS })}
+          />
+        ) : null}
+        {visiblePrintSettings(profile.kinematics).hotend ? (
+          <Field
+            label="Hotend"
+            unit="°C"
+            min={0}
+            max={450}
+            step={5}
+            value={profile.hotendTempC}
+            onChange={(hotendTempC) => commit({ ...profile, hotendTempC })}
+          />
+        ) : null}
+        {visiblePrintSettings(profile.kinematics).bed ? (
+          <Field
+            label="Bed heat"
+            unit="°C"
+            min={0}
+            max={150}
+            step={5}
+            value={profile.bedTempC}
+            onChange={(bedTempC) => commit({ ...profile, bedTempC })}
+          />
+        ) : null}
+        {visiblePrintSettings(profile.kinematics).exposure ? (
+          <Field
+            label="Exposure time"
+            unit="s"
+            min={0.1}
+            max={120}
+            step={0.1}
+            value={profile.exposureTimeS}
+            onChange={(exposureTimeS) => commit({ ...profile, exposureTimeS })}
+          />
+        ) : null}
+        <p className="text-xs leading-relaxed text-[#b3a89a]">
+          {resin
+            ? 'Exposure time is how long the resin sees the light on each layer. It is saved with this printer.'
+            : 'Speed and heat are saved with this printer. Resin exposure stays on the MSLA profile.'}
+        </p>
+      </div>
       <p className="text-xs leading-relaxed text-[#b3a89a]">
         {resin
           ? `Resin has no nozzle. In-plane features follow the ${profile.xyResolutionMicrons} µm pixel pitch (${floor.minXyMm} mm). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`

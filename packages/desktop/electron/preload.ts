@@ -16,6 +16,16 @@ function meshBytes(bytes: Uint8Array): ArrayBuffer {
 const api: NodeStudioAPI = {
   saveProject: (contents) => ipcRenderer.invoke(ipcChannels.saveProject, contents),
   loadProject: () => ipcRenderer.invoke(ipcChannels.loadProject),
+  openStl: async () => {
+    const result = (await ipcRenderer.invoke(ipcChannels.openStl)) as {
+      canceled?: boolean;
+      fileName?: string;
+      bytes?: ArrayBuffer | Uint8Array;
+    };
+    if (!result || result.canceled || !result.bytes) return { canceled: true };
+    const bytes = result.bytes instanceof Uint8Array ? result.bytes : new Uint8Array(result.bytes);
+    return { canceled: false, fileName: result.fileName, bytes };
+  },
   exportMesh: (request: ExportMeshRequest) =>
     ipcRenderer.invoke(ipcChannels.exportMesh, {
       format: request.format,

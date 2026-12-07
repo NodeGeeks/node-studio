@@ -162,6 +162,23 @@ function registerIpc(): void {
     return { canceled: false, filePath };
   });
 
+  ipcMain.handle(ipcChannels.openStl, async (event) => {
+    const result = await openDialog(event.sender, {
+      title: 'Add an STL model',
+      properties: ['openFile'],
+      filters: [{ name: 'STL mesh', extensions: ['stl'] }],
+    });
+    const filePath = result.filePaths[0];
+    if (result.canceled || !filePath) return { canceled: true };
+    const data = await readFile(filePath);
+    if (data.byteLength > 16 * 1024 * 1024) throw new Error('STL file is larger than 16 MB.');
+    return {
+      canceled: false,
+      fileName: basename(filePath),
+      bytes: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+    };
+  });
+
   ipcMain.handle(ipcChannels.loadProject, async (event) => {
     const result = await openDialog(event.sender, {
       title: 'Open NodeStudio project',

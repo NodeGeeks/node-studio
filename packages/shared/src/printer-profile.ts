@@ -15,6 +15,34 @@ const layerHeightMm = z.number().finite().positive().min(0.01).max(2);
 const nozzleDiameterMm = z.number().finite().positive().min(0.05).max(3);
 const xyResolutionMicrons = z.number().finite().positive().min(1).max(2_000);
 const clearanceToleranceMm = z.number().finite().positive().max(5);
+const printSpeedMmS = z.number().finite().min(1).max(500);
+const hotendTempC = z.number().finite().min(0).max(450);
+const bedTempC = z.number().finite().min(0).max(150);
+const exposureTimeS = z.number().finite().min(0.1).max(120);
+
+/** Friendly defaults for a PLA print and a short resin exposure. Older profiles omit these. */
+export function defaultPrintSettings(): {
+  printSpeedMmS: number;
+  hotendTempC: number;
+  bedTempC: number;
+  exposureTimeS: number;
+} {
+  return { printSpeedMmS: 60, hotendTempC: 210, bedTempC: 60, exposureTimeS: 3 };
+}
+
+/**
+ * Which print settings the window should show.
+ * FDM gets speed and heat. Resin gets exposure time. The other process stays hidden.
+ */
+export function visiblePrintSettings(kinematics: Kinematics): {
+  speed: boolean;
+  hotend: boolean;
+  bed: boolean;
+  exposure: boolean;
+} {
+  if (kinematics === 'MSLA') return { speed: false, hotend: false, bed: false, exposure: true };
+  return { speed: true, hotend: true, bed: true, exposure: false };
+}
 
 /** How that axis is driven. A linear bearing is a guide, not a drive. */
 export const axisMotionSchema = z.enum(['belt', 'leadScrew', 'ballScrew']);
@@ -92,6 +120,10 @@ export const printerProfileSchema = z
     materialType: z.string().trim().min(1).max(80),
     clearanceToleranceMm,
     axes: axisDrivesSchema.default(defaultAxisDrives),
+    printSpeedMmS: printSpeedMmS.default(60),
+    hotendTempC: hotendTempC.default(210),
+    bedTempC: bedTempC.default(60),
+    exposureTimeS: exposureTimeS.default(3),
   })
   .strict()
   .superRefine((profile, ctx) => {

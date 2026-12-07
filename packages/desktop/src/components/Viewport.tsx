@@ -6,6 +6,7 @@ import type { BuildVolumeMm, Kinematics } from '@nodestudio/shared';
 import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh';
 import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
+import { rasterizeLayer } from '../slicer/layer-image';
 import type { SliceLayer } from '../slicer/slice-plan';
 import { PrintBed } from './PrintBed';
 
@@ -101,6 +102,7 @@ function ModelView({
   onSelect,
   onMove,
   onOpenMenu,
+  onHit,
 }: {
   model: ViewportModel;
   kinematics: Kinematics;
@@ -108,6 +110,7 @@ function ModelView({
   onSelect: (id: string) => void;
   onMove: (id: string, offset: PlateOffset) => void;
   onOpenMenu: (id: string, clientX: number, clientY: number) => void;
+  onHit: () => void;
 }) {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -157,14 +160,20 @@ function ModelView({
     }
     if (event.button !== 0) return;
     event.stopPropagation();
+    onHit();
     onSelect(model.id);
     if (!selected) return;
     const origin = bedPointFromRay(event.ray);
     if (!origin) return;
     const start = { ...model.offsetMm };
+    const startX = event.nativeEvent.clientX;
+    const startY = event.nativeEvent.clientY;
+    let dragging = false;
     setOrbitEnabled(controlsRef.current, false);
 
     const move = (native: PointerEvent) => {
+      if (!dragging && Math.hypot(native.clientX - startX, native.clientY - startY) < 4) return;
+      dragging = true;
       const rect = glRef.current.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((native.clientX - rect.left) / rect.width) * 2 - 1,
@@ -224,14 +233,16 @@ function ModelView({
 function BedPicker({
   volume,
   onClear,
+  onAddMenu,
 }: {
   volume: BuildVolumeMm;
   onClear: () => void;
+  onAddMenu: (clientX: number, clientY: number) => void;
 }) {
   return (
     <mesh
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, 0, 0]}
+      position={[0, 0.02, 0]}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         const startX = event.nativeEvent.clientX;
@@ -241,6 +252,11 @@ function BedPicker({
           if (Math.hypot(native.clientX - startX, native.clientY - startY) < 4) onClear();
         };
         window.addEventListener('pointerup', up);
+      }}
+      onContextMenu={(event) => {
+        event.stopPropagation();
+        event.nativeEvent.preventDefault();
+        onAddMenu(event.nativeEvent.clientX, event.nativeEvent.clientY);
       }}
     >
       <planeGeometry args={[volume.x, volume.y]} />
@@ -304,6 +320,53 @@ function Toolpaths({ layers, through }: { layers: SliceLayer[]; through: number 
   );
 }
 
+function LayerPreview({
+  mesh,
+  zMm,
+  volume,
+  kinematics,
+  layerLabel,
+}: {
+  mesh: CompiledMesh;
+  zMm: number;
+  volume: BuildVolumeMm;
+  kinematics: Kinematics;
+  layerLabel: string;
+}) {
+  const bitmap = useMemo(
+    () =>
+      rasterizeLayer({
+        mesh,
+        zMm,
+        bed: { x: volume.x, y: volume.y },
+        color: kinematics === 'MSLA' ? { r: 122, g: 215, b: 226 } : { r: 227, g: 155, b: 58 },
+        longEdge: 180,
+      }),
+    [kinematics, mesh, volume.x, volume.y, zMm],
+  );
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const pixels = new Uint8ClampedArray(bitmap.rgba);
+    context.putImageData(new ImageData(pixels, bitmap.width, bitmap.height), 0, 0);
+  }, [bitmap]);
+  return (
+    <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[#3a342c] bg-[#1c1915]/95 p-2" data-layer-preview>
+      <p className="text-xs text-[#f4efe6]">Layer preview</p>
+      <p className="mb-1 text-[10px] text-[#b3a89a]">
+        {layerLabel} · {zMm.toFixed(2)} mm
+      </p>
+      <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
+      <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">Filled shape of this layer on the bed.</p>
+    </div>
+  );
+}
+
 function formatVolume(mm3: number): string {
   const cm3 = mm3 / 1000;
   if (cm3 >= 100) return `${cm3.toFixed(0)} cm³`;
@@ -326,6 +389,7 @@ export function Viewport({
   onMove,
   onDelete,
   onAdd,
+  onImportFile,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
@@ -341,9 +405,13 @@ export function Viewport({
   onMove: (id: string, offset: PlateOffset) => void;
   onDelete: (id: string) => void;
   onAdd: (kind: SampleKind) => void;
+  onImportFile: () => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  const hitModel = useRef(false);
+  const [menu, setMenu] = useState<
+    { kind: 'model'; id: string; name: string; x: number; y: number } | { kind: 'add'; x: number; y: number } | null
+  >(null);
   const resin = kinematics === 'MSLA';
   const bedLabel = resin
     ? `MSLA bed ${volume.x} × ${volume.y} × ${volume.z} mm`
@@ -353,23 +421,42 @@ export function Viewport({
   const faded = Boolean(layers && layers.length > 0);
 
   useEffect(() => {
+    const release = () => {
+      requestAnimationFrame(() => {
+        hitModel.current = false;
+      });
+    };
+    window.addEventListener('pointerup', release);
+    return () => window.removeEventListener('pointerup', release);
+  }, []);
+
+  useEffect(() => {
     if (!menu) return undefined;
     const close = () => setMenu(null);
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);
   }, [menu]);
 
+  const placeMenu = (clientX: number, clientY: number) => {
+    const rect = frame.current?.getBoundingClientRect();
+    if (!rect) return { x: 8, y: 8 };
+    return {
+      x: Math.max(8, Math.min(clientX - rect.left, rect.width - 180)),
+      y: Math.max(8, Math.min(clientY - rect.top, rect.height - 220)),
+    };
+  };
+
   const openMenu = (id: string, clientX: number, clientY: number) => {
     const rect = frame.current?.getBoundingClientRect();
     const model = models.find((item) => item.id === id);
     if (!rect || !model) return;
     onSelect(id);
-    setMenu({
-      id,
-      name: model.name,
-      x: Math.max(8, Math.min(clientX - rect.left, rect.width - 148)),
-      y: Math.max(8, Math.min(clientY - rect.top, rect.height - 78)),
-    });
+    setMenu({ kind: 'model', id, name: model.name, ...placeMenu(clientX, clientY) });
+  };
+
+  const openAddMenu = (clientX: number, clientY: number) => {
+    onSelect(null);
+    setMenu({ kind: 'add', ...placeMenu(clientX, clientY) });
   };
 
   return (
@@ -381,7 +468,12 @@ export function Viewport({
       <Canvas
         camera={{ position: [160, 150, 180], fov: 40, near: 0.1, far: 8000 }}
         gl={{ antialias: true }}
-        onPointerMissed={() => {
+        onPointerMissed={(event) => {
+          if (hitModel.current) return;
+          if (event.button === 2) {
+            openAddMenu(event.clientX, event.clientY);
+            return;
+          }
           onSelect(null);
           setMenu(null);
         }}
@@ -394,9 +486,11 @@ export function Viewport({
         <BedPicker
           volume={volume}
           onClear={() => {
+            if (hitModel.current) return;
             onSelect(null);
             setMenu(null);
           }}
+          onAddMenu={openAddMenu}
         />
         {models.map((model) => (
           <ModelView
@@ -407,6 +501,9 @@ export function Viewport({
             onSelect={onSelect}
             onMove={onMove}
             onOpenMenu={openMenu}
+            onHit={() => {
+              hitModel.current = true;
+            }}
           />
         ))}
         {layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
@@ -437,7 +534,7 @@ export function Viewport({
           </button>
         ))}
       </div>
-      {menu ? (
+      {menu?.kind === 'model' ? (
         <div
           className="absolute z-30 min-w-36 rounded border border-[#3a342c] bg-[#1c1915] p-1 shadow-lg"
           style={{ left: menu.x, top: menu.y }}
@@ -459,6 +556,53 @@ export function Viewport({
             Delete
           </button>
         </div>
+      ) : null}
+      {menu?.kind === 'add' ? (
+        <div
+          className="absolute z-30 min-w-44 rounded border border-[#3a342c] bg-[#1c1915] p-1 shadow-lg"
+          style={{ left: menu.x, top: menu.y }}
+          role="menu"
+          data-bed-menu="add"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <p className="px-2 py-1 text-xs text-[#b3a89a]">Add a model</p>
+          {sampleCatalog.map((item) => (
+            <button
+              key={item.kind}
+              type="button"
+              role="menuitem"
+              data-bed-add={item.kind}
+              className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+              onClick={() => {
+                onAdd(item.kind);
+                setMenu(null);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            data-bed-add="file"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            onClick={() => {
+              onImportFile();
+              setMenu(null);
+            }}
+          >
+            Choose a file…
+          </button>
+        </div>
+      ) : null}
+      {layers && layers.length > 0 && mesh ? (
+        <LayerPreview
+          mesh={mesh}
+          zMm={layers[Math.min(layerThrough, layers.length - 1)]?.zMm ?? 0}
+          volume={volume}
+          kinematics={kinematics}
+          layerLabel={`Layer ${Math.min(layerThrough + 1, layers.length)} of ${layers.length}`}
+        />
       ) : null}
       {layers && layers.length > 0 ? (
         <label className="absolute bottom-16 left-4 right-4 max-w-md text-xs text-[#d6ff4a]">

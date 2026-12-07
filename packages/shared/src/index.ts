@@ -14,8 +14,10 @@ export {
   axisMotionSchema,
   buildVolumeMmSchema,
   defaultAxisDrives,
+  defaultPrintSettings,
   kinematicsSchema,
   printerProfileSchema,
+  visiblePrintSettings,
 } from './printer-profile.js';
 export type { AxisDrive, AxisDrives, AxisMotion, BuildVolumeMm, Kinematics, PrinterProfile } from './printer-profile.js';
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
 import { Meshy } from './components/Meshy';
@@ -7,6 +7,7 @@ import { PrinterPanel } from './components/PrinterPanel';
 import { Viewport } from './components/Viewport';
 import { createDesignClient } from './design/client';
 import { compileNodeGraph } from './geometry/compile-graph';
+import { bytesToBase64, meshFromStlBase64, stlToMesh } from './geometry/stl';
 import { meshTo3mf, meshToStl } from './geometry/mesh-files';
 import type { CompiledMesh, GeometryNotice } from './geometry/mesh';
 import { bedNotices, featureNotices } from './geometry/process-rules';
@@ -32,7 +33,8 @@ import {
   updateModelGraph,
   type PlateState,
 } from './plate/plate';
-import { catalogBounds, createCatalogModel, type SampleKind } from './plate/samples';
+import { sampleStlCatalog } from './plate/sample-files';
+import type { SampleKind } from './plate/samples';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
 
@@ -102,7 +104,14 @@ export function App() {
 
   const profile = activeProfile(library);
   const api = desktopApi();
-  const graphKey = plate.models.map((model) => `${model.id}:${JSON.stringify(model.graph)}`).join('\n');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const graphKey = plate.models
+    .map((model) =>
+      model.stlBase64
+        ? `${model.id}:stl:${model.stlBase64.length}:${model.stlBase64.slice(0, 32)}`
+        : `${model.id}:${JSON.stringify(model.graph)}`,
+    )
+    .join('\n');
   const selected = plate.models.find((model) => model.id === plate.selectedId) ?? null;
   const mesh = useMemo(() => {
     const parts: CompiledMesh[] = [];
@@ -157,6 +166,10 @@ export function App() {
       let failed: string | null = null;
       for (const model of models) {
         try {
+          if (model.stlBase64) {
+            next[model.id] = meshFromStlBase64(model.stlBase64);
+            continue;
+          }
           const result = await compileNodeGraph(model.graph);
           if (cancel) return;
           if (result.mesh) next[model.id] = result.mesh;
@@ -255,7 +268,7 @@ export function App() {
   const notices = useMemo(() => {
     const printerNotices: GeometryNotice[] = [];
     for (const model of plate.models) {
-      printerNotices.push(...featureNotices(model.graph, profile));
+      if (!model.stlBase64) printerNotices.push(...featureNotices(model.graph, profile));
       const compiled = meshes[model.id];
       if (compiled) printerNotices.push(...bedNotices(offsetBounds(compiled.bounds, model.offsetMm), profile));
     }
@@ -365,6 +378,61 @@ export function App() {
     }
   }
 
+  function placeStl(name: string, bytes: Uint8Array): void {
+    try {
+      const seated = stlToMesh(bytes);
+      const base = name
+        .replace(/\.stl$/i, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9._:-]+/g, '-')
+        .replace(/^[^a-z0-9]+/, '');
+      setPlate((current) => {
+        const id = nextModelId(current, base || 'stl');
+        return addPlateModel(
+          current,
+          {
+            id,
+            name: name.replace(/\.stl$/i, '') || 'Imported model',
+            graph: emptyCanvasGraph(),
+            offsetMm: { x: 0, y: 0 },
+            stlBase64: bytesToBase64(bytes),
+          },
+          seated.bounds,
+          profile.buildVolumeMm,
+        );
+      });
+      setFileError(null);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function importSample(kind: SampleKind): Promise<void> {
+    const item = sampleStlCatalog.find((entry) => entry.kind === kind);
+    if (!item) return;
+    try {
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error(`Could not load ${item.label}.`);
+      placeStl(item.label, new Uint8Array(await response.arrayBuffer()));
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function importStlFile(): Promise<void> {
+    if (api?.openStl) {
+      try {
+        const result = await api.openStl();
+        if (result.canceled || !result.bytes) return;
+        placeStl(result.fileName ?? 'Imported model', result.bytes);
+      } catch (error) {
+        setFileError(error instanceof Error ? error.message : String(error));
+      }
+      return;
+    }
+    fileInput.current?.click();
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#3a342c] bg-[#1c1915] px-4 py-2">
@@ -472,31 +540,40 @@ export function App() {
                 setPlate((current) => moveModel(current, id, offset, compiled.bounds, profile.buildVolumeMm));
               }}
               onDelete={(id) => setPlate((current) => deleteModel(current, id))}
-              onAdd={(kind: SampleKind) => {
-                setPlate((current) => {
-                  const id = nextModelId(current, kind);
-                  return addPlateModel(
-                    current,
-                    createCatalogModel(kind, id),
-                    catalogBounds(kind),
-                    profile.buildVolumeMm,
-                  );
+              onAdd={(kind: SampleKind) => void importSample(kind)}
+              onImportFile={() => void importStlFile()}
+            />
+            <input
+              ref={fileInput}
+              className="hidden"
+              type="file"
+              accept=".stl,model/stl"
+              aria-label="STL file"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void file.arrayBuffer().then((buffer) => {
+                  placeStl(file.name.replace(/\.stl$/i, ''), new Uint8Array(buffer));
                 });
-                setFileError(null);
               }}
             />
           </div>
           <div className="flex min-h-64 flex-1 flex-col border-t border-[#3a342c]">
             <p className="border-b border-[#3a342c] px-3 py-1 text-xs text-[#b3a89a]">
-              {selected ? `Editing ${selected.name}` : 'Select a model on the bed to edit its nodes.'}
+              {selected?.stlBase64
+                ? `${selected.name} is an imported STL. Drag it on the bed, or right-click it to delete it.`
+                : selected
+                  ? `Editing ${selected.name}`
+                  : 'Select a model on the bed to edit its nodes. Right-click empty bed to add an STL.'}
             </p>
             <div className="min-h-0 flex-1">
             <NodeCanvas
               key={selected?.id ?? 'none'}
-              graph={selected?.graph ?? emptyCanvasGraph()}
+              graph={selected && !selected.stlBase64 ? selected.graph : emptyCanvasGraph()}
               profile={profile}
               onChange={(graph) => {
-                if (!selected) return;
+                if (!selected || selected.stlBase64) return;
                 setPlate((current) => updateModelGraph(current, selected.id, graph));
               }}
             />

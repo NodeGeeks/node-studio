@@ -61,6 +61,10 @@ describe('slice plan', () => {
     const plan = planSlices({ bounds: box, profile: defaultFdmProfile });
     const gcode = planToGcode(plan, defaultFdmProfile);
     assert.match(gcode, /G1 /);
+    assert.match(gcode, /M104 S210/);
+    assert.match(gcode, /M140 S60/);
+    assert.match(gcode, /F3600/);
+    assert.doesNotMatch(gcode, /exposure seconds/);
     assert.doesNotMatch(gcode, /nozzle diameter/i);
     const parsed = parseGcodeLayers(gcode);
     assert.equal(parsed.layers.length, plan.layers.length);
@@ -68,6 +72,9 @@ describe('slice plan', () => {
     assert.equal(parsed.layers[0]?.loops[0]?.length, 5);
     const resin = planToGcode(planSlices({ bounds: box, profile: defaultMslaProfile }), defaultMslaProfile);
     assert.match(resin, /Resin has no nozzle/);
+    assert.match(resin, /exposure seconds: 3/);
+    assert.doesNotMatch(resin, /M104/);
+    assert.doesNotMatch(resin, /M140/);
     assert.equal(parseGcodeLayers(resin).layers.length, 0);
   });
 

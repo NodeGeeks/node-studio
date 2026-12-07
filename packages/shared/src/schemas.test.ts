@@ -9,6 +9,7 @@ import {
   designJobResponseSchema,
   nodeGraphSchema,
   printerProfileSchema,
+  visiblePrintSettings,
 } from './index.js';
 
 const fdmProfile = {
@@ -131,6 +132,15 @@ describe('printerProfileSchema', () => {
       y: { motion: 'belt' },
       z: { motion: 'leadScrew', pitchMm: 8 },
     });
+    assert.equal(profile.printSpeedMmS, 60);
+    assert.equal(profile.hotendTempC, 210);
+    assert.equal(profile.bedTempC, 60);
+    assert.equal(profile.exposureTimeS, 3);
+  });
+
+  it('shows heat on FDM and exposure time on resin', () => {
+    assert.deepEqual(visiblePrintSettings('FDM'), { speed: true, hotend: true, bed: true, exposure: false });
+    assert.deepEqual(visiblePrintSettings('MSLA'), { speed: false, hotend: false, bed: false, exposure: true });
   });
 
   it('accepts a 1500 mm Z and a ball screw on the gantry', () => {
