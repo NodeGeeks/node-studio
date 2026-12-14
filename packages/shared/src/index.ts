@@ -17,6 +17,7 @@ export {
   defaultPrintSettings,
   kinematicsSchema,
   printerProfileSchema,
+  shrinkageCompensation,
   visiblePrintSettings,
 } from './printer-profile.js';
 export type { AxisDrive, AxisDrives, AxisMotion, BuildVolumeMm, Kinematics, PrinterProfile } from './printer-profile.js';

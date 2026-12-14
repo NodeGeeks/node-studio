@@ -116,10 +116,10 @@ function chatText(profile: PrinterProfile): string {
   const volume = `${bed.x} × ${bed.y} × ${bed.z} mm`;
   if (profile.kinematics === 'MSLA') {
     const pixel = roundMm(profile.xyResolutionMicrons / 1000);
-    return `This is an MSLA part in a ${volume} vat on ${profile.name}. Resin detail follows the ${profile.xyResolutionMicrons} µm pixel pitch (${pixel} mm in XY) and layers from ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm. Material is ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. I can place a graph for this request on the bed.`;
+    return `This is an MSLA part in a ${volume} vat on ${profile.name}. Resin detail follows the ${profile.xyResolutionMicrons} µm pixel pitch (${pixel} mm in XY) and layers from ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm. Material is ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. Material shrinkage is ${profile.materialShrinkagePercent}%. I can place a graph for this request on the bed.`;
   }
   const wall = roundMm(2 * profile.nozzleDiameterMm);
-  return `This is an FDM part on a ${volume} bed (${profile.name}). Keep walls at least ${wall} mm, which is 2 × the ${profile.nozzleDiameterMm} mm nozzle. Layers run ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm in ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. I can place a graph for this request on the bed.`;
+  return `This is an FDM part on a ${volume} bed (${profile.name}). Keep walls at least ${wall} mm, which is 2 × the ${profile.nozzleDiameterMm} mm nozzle. Layers run ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm in ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. Material shrinkage is ${profile.materialShrinkagePercent}%. I can place a graph for this request on the bed.`;
 }
 
 function tokenChunks(text: string): string[] {

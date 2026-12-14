@@ -8,11 +8,18 @@ import {
   clampOffset,
   createInitialPlate,
   deleteModel,
+  duplicateModel,
   mergeMeshes,
+  modelScale,
   moveModel,
+  orientedBounds,
+  placeOnPlate,
   placedMesh,
   plateFromSaved,
+  rotateModelZ,
+  scaleModel,
   selectModel,
+  transformMesh,
 } from './plate.js';
 import { createSampleGraph } from '../sample-graph.js';
 import { catalogBounds, createCatalogModel, sampleKinds } from './samples.js';
@@ -115,6 +122,89 @@ describe('plate move', () => {
   it('does not move a missing model', () => {
     const plate = createInitialPlate();
     assert.equal(moveModel(plate, 'missing', { x: 4, y: 4 }, box, defaultFdmProfile.buildVolumeMm), plate);
+  });
+});
+
+function insideVolume(
+  bounds: MeshBounds,
+  model: { offsetMm: { x: number; y: number }; rotationZDeg?: number; uniformScale?: number },
+  volume: { x: number; y: number; z: number },
+): boolean {
+  const oriented = orientedBounds(bounds, model.rotationZDeg ?? 0, model.uniformScale ?? 1);
+  const minX = oriented.min.x + model.offsetMm.x;
+  const maxX = oriented.max.x + model.offsetMm.x;
+  const minY = oriented.min.y + model.offsetMm.y;
+  const maxY = oriented.max.y + model.offsetMm.y;
+  return (
+    minX >= -volume.x / 2 - 0.05 &&
+    maxX <= volume.x / 2 + 0.05 &&
+    minY >= -volume.y / 2 - 0.05 &&
+    maxY <= volume.y / 2 + 0.05 &&
+    oriented.max.z <= volume.z + 0.05
+  );
+}
+
+describe('plate duplicate, rotate, and scale', () => {
+  const wide: MeshBounds = {
+    min: { x: -30, y: -8, z: 0 },
+    max: { x: 30, y: 8, z: 12 },
+  };
+
+  it('duplicates a model inside an FDM bed and an MSLA vat', () => {
+    for (const volume of [defaultFdmProfile.buildVolumeMm, defaultMslaProfile.buildVolumeMm]) {
+      const plate = moveModel(createInitialPlate(), 'sample-plate', { x: 40, y: 0 }, wide, volume);
+      const copied = duplicateModel(plate, 'sample-plate', wide, volume);
+      assert.equal(copied.models.length, 2);
+      assert.equal(copied.selectedId, 'sample-plate-copy');
+      const source = copied.models[0];
+      const copy = copied.models[1];
+      assert.ok(source && copy);
+      assert.notEqual(source.graph, copy.graph);
+      assert.notEqual(source.graph.nodes, copy.graph.nodes);
+      assert.equal(copy.name.startsWith('Copy of '), true);
+      assert.ok(insideVolume(wide, source, volume));
+      assert.ok(insideVolume(wide, copy, volume));
+    }
+  });
+
+  it('rotates about Z and clamps a long part inside the MSLA vat', () => {
+    const long: MeshBounds = {
+      min: { x: -50, y: -8, z: 0 },
+      max: { x: 50, y: 8, z: 20 },
+    };
+    const volume = defaultMslaProfile.buildVolumeMm;
+    const turned = rotateModelZ(createInitialPlate(), 'sample-plate', long, volume);
+    const model = turned.models[0];
+    assert.ok(model);
+    assert.equal(model.rotationZDeg, 90);
+    assert.ok(modelScale(model) < 1);
+    assert.ok(insideVolume(long, model, volume));
+    const squared = rotateModelZ(turned, 'sample-plate', long, volume, 270);
+    assert.equal(squared.models[0]?.rotationZDeg, 0);
+  });
+
+  it('scales uniformly and stops at the FDM and MSLA build volumes', () => {
+    const volume = defaultFdmProfile.buildVolumeMm;
+    const grown = scaleModel(createInitialPlate(), 'sample-plate', 20, box, volume);
+    const model = grown.models[0];
+    assert.ok(model);
+    assert.equal(model.uniformScale, 11);
+    assert.ok(insideVolume(box, model, volume));
+    const resin = scaleModel(createInitialPlate(), 'sample-plate', 10, box, defaultMslaProfile.buildVolumeMm);
+    const msla = resin.models[0];
+    assert.ok(msla);
+    assert.equal(msla.uniformScale, 4);
+    assert.ok(insideVolume(box, msla, defaultMslaProfile.buildVolumeMm));
+    const mesh = {
+      positions: new Float32Array([-10, -10, 0, 10, -10, 0, 0, 10, 20]),
+      indices: new Uint32Array([0, 1, 2]),
+      triangleCount: 1,
+      volumeMm3: 8,
+      bounds: box,
+    };
+    assert.equal(transformMesh(mesh, 0, 1), mesh);
+    const placed = placeOnPlate(mesh, { ...model, graph: createInitialPlate().models[0]!.graph, id: 'sample-plate', name: 'Sample plate' });
+    assert.ok(Math.abs((placed.bounds.max.x ?? 0) - (box.max.x * 11 + model.offsetMm.x)) < 0.05);
   });
 });
 

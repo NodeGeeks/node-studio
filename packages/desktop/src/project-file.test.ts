@@ -36,6 +36,20 @@ describe('project files', () => {
     assert.equal(parsed.models?.[1]?.name, 'Pyramid');
     assert.equal(parsed.models?.[1]?.graph.nodes.length, models[1]?.graph.nodes.length);
     assert.deepEqual(parsed.models?.[1]?.offsetMm, { x: 0, y: 0 });
+    assert.equal(parsed.models?.[1]?.rotationZDeg, 0);
+    assert.equal(parsed.models?.[1]?.uniformScale, 1);
+  });
+
+  it('round-trips plate rotation, scale, and material shrinkage', () => {
+    const sample = createInitialPlate().models[0];
+    assert.ok(sample);
+    const profile = { ...defaultMslaProfile, materialShrinkagePercent: 1.2 };
+    const models = [{ ...sample, rotationZDeg: 90, uniformScale: 1.5 }];
+    const parsed = parseProject(serializeProject({ printerProfile: profile, graph: sample.graph, models }));
+    assert.equal(parsed.printerProfile.materialShrinkagePercent, 1.2);
+    assert.equal(parsed.printerProfile.clearanceToleranceMm, defaultMslaProfile.clearanceToleranceMm);
+    assert.equal(parsed.models?.[0]?.rotationZDeg, 90);
+    assert.equal(parsed.models?.[0]?.uniformScale, 1.5);
   });
 
   it('rejects a file that is not a NodeStudio project', () => {

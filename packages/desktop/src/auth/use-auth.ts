@@ -13,6 +13,12 @@ import {
   tokenEndpoint,
 } from './pkce.js';
 import { sessionFromTokenResponse, storedSessionSchema, tokenNeedsRefresh, type StoredSession } from './session.js';
+import { redactSecrets } from './token-vault.js';
+
+function authMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return redactSecrets(message);
+}
 
 const signedOutConfig = resolveDesktopConfig(null);
 
@@ -73,7 +79,7 @@ export function useAuth(): AuthState {
         const parsed = storedSessionSchema.safeParse(JSON.parse(raw) as unknown);
         if (parsed.success) remember(parsed.data);
       } catch (error) {
-        if (!cancel) setAuthError(error instanceof Error ? error.message : String(error));
+        if (!cancel) setAuthError(authMessage(error));
       } finally {
         if (!cancel) setReady(true);
       }
@@ -173,7 +179,7 @@ export function useAuth(): AuthState {
             : 'Signed in for this window. Secure token storage is unavailable, so the session is not saved.',
         );
       } catch (error) {
-        setAuthError(error instanceof Error ? error.message : String(error));
+        setAuthError(authMessage(error));
       }
     },
     [remember],

@@ -23,6 +23,7 @@ export function buildSystemPrompt(profile: PrinterProfile): string {
     `Layer height mm: ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm}`,
     `XY resolution microns: ${profile.xyResolutionMicrons}`,
     `Material: ${profile.materialType}`,
+    `Material shrinkage: ${profile.materialShrinkagePercent} percent. Slice and export grow the mesh so the printed size matches the design. Clearance is a separate offset.`,
     `Clearance tolerance mm: ${profile.clearanceToleranceMm}`,
     'Engineering rules:',
   ];

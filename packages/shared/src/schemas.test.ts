@@ -11,6 +11,7 @@ import {
   loadProjectResponseSchema,
   nodeGraphSchema,
   printerProfileSchema,
+  shrinkageCompensation,
   visiblePrintSettings,
 } from './index.js';
 
@@ -138,6 +139,23 @@ describe('printerProfileSchema', () => {
     assert.equal(profile.hotendTempC, 210);
     assert.equal(profile.bedTempC, 60);
     assert.equal(profile.exposureTimeS, 3);
+    assert.equal(profile.materialShrinkagePercent, 0);
+    assert.equal(profile.clearanceToleranceMm, 0.2);
+  });
+
+  it('accepts material shrinkage on FDM and MSLA without changing clearance', () => {
+    assert.equal(shrinkageCompensation(0), 1);
+    assert.equal(shrinkageCompensation(2), 1 / 0.98);
+    assert.equal(shrinkageCompensation(20), 1.25);
+    const fdm = printerProfileSchema.parse({ ...fdmProfile, materialShrinkagePercent: 0.6 });
+    const resin = printerProfileSchema.parse({ ...mslaProfile, materialShrinkagePercent: 1.5 });
+    assert.equal(fdm.materialShrinkagePercent, 0.6);
+    assert.equal(fdm.clearanceToleranceMm, 0.2);
+    assert.equal(resin.materialShrinkagePercent, 1.5);
+    assert.equal(resin.clearanceToleranceMm, 0.15);
+    assert.equal(resin.kinematics, 'MSLA');
+    assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, materialShrinkagePercent: -0.1 }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, materialShrinkagePercent: 21 }).success, false);
   });
 
   it('shows heat on FDM and exposure time on resin', () => {
@@ -165,6 +183,20 @@ describe('printerProfileSchema', () => {
     assert.equal(tall.axes.y.motion, 'belt');
     assert.equal(tall.axes.y.pitchMm, undefined);
     assert.equal(tall.axes.z.pitchMm, 10);
+    assert.equal(tall.materialShrinkagePercent, 0);
+    const withShrink = printerProfileSchema.parse({
+      ...tall,
+      materialShrinkagePercent: 1.5,
+    });
+    assert.equal(withShrink.buildVolumeMm.z, 1500);
+    assert.equal(withShrink.axes.x.motion, 'ballScrew');
+    assert.equal(withShrink.axes.x.pitchMm, 20);
+    assert.equal(withShrink.axes.y.motion, 'belt');
+    assert.equal(withShrink.axes.y.pitchMm, undefined);
+    assert.equal(withShrink.axes.z.motion, 'ballScrew');
+    assert.equal(withShrink.axes.z.pitchMm, 10);
+    assert.equal(withShrink.clearanceToleranceMm, tall.clearanceToleranceMm);
+    assert.equal(withShrink.materialShrinkagePercent, 1.5);
   });
 
   it('requires pitch on screws and rejects pitch on a belt', () => {

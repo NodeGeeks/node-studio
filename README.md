@@ -27,7 +27,7 @@ npm run synth
 
 `@nodestudio/shared` exports strict Zod schemas and inferred types for:
 
-- `PrinterProfile` — FDM or MSLA kinematics, build volume, nozzle, layer heights, XY resolution, material, and clearance
+- `PrinterProfile` — FDM or MSLA kinematics, build volume, nozzle, layer heights, XY resolution, material, clearance, and material shrinkage
 - `NodeGraph` — nodes and edges for primitive generators, boolean ops, fillets, auto-splitters, and dimensional constraints
 - Design API bodies for `POST /v1/design/chat`, `POST /v1/design/generate` (JSON graph plus an optional S3 presigned URL), and `GET /v1/design/jobs/{jobId}`
 - `POST` and `GET /v1/projects/current` for the signed-in user's project file and STL
@@ -52,7 +52,7 @@ npm run synth -w @nodestudio/infra -- -c chatModelId=anthropic.claude-sonnet-4-6
 
 ## Backend
 
-`POST /v1/design/chat` calls Bedrock `ConverseStream` and returns `text/event-stream` tokens. `POST /v1/design/generate` calls `Converse` with a NodeGraph tool schema, then repairs the graph for the active kinematics. FDM clamps wall thickness to `2 * nozzleDiameterMm`. MSLA uses XY resolution and layer height instead of a nozzle wall. Both apply `clearanceToleranceMm` and add `AutoSplitWithPins` when the part exceeds `buildVolumeMm`. `GET /v1/design/jobs/{jobId}` reads the job item (`PK: USER#<id>`, `SK: JOB#<id>`).
+`POST /v1/design/chat` calls Bedrock `ConverseStream` and returns `text/event-stream` tokens. `POST /v1/design/generate` calls `Converse` with a NodeGraph tool schema, then repairs the graph for the active kinematics. FDM clamps wall thickness to `2 * nozzleDiameterMm`. MSLA uses XY resolution and layer height instead of a nozzle wall. Both apply `clearanceToleranceMm` and add `AutoSplitWithPins` when the part exceeds `buildVolumeMm`. Material shrinkage is separate from clearance: slice and export on the desktop grow the mesh by `1 / (1 - percent/100)`. `GET /v1/design/jobs/{jobId}` reads the job item (`PK: USER#<id>`, `SK: JOB#<id>`).
 
 The Bedrock client is constructed from the Lambda environment. Model ids are not secrets. Unit tests pass a fake `BedrockRuntimeClient` and do not call AWS.
 
@@ -69,11 +69,11 @@ No config file is required. The header shows **Local bypass**. Chat and **Genera
 
 **Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA slices the mesh into layer images and exposes each one for the resin profile’s exposure time. The FDM slicer is not called, and those images are not sent to Moonraker.
 
-Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA.
+Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA. **Material shrinkage** is a percent on both FDM and MSLA. At 0 the mesh is unchanged. Above 0, slice and export grow every axis by `1 / (1 - percent/100)` so the printed part matches the design. Clearance stays its own millimetre offset.
 
 **Moonraker** is the LAN printer protocol (Klipper). Enter a host and port (7125 is the usual port) and **Connect**. The panel shows Connected, Printing with progress when Moonraker reports it, or Disconnected when the printer does not answer. **Send print** uploads the current FDM G-code and starts it. **Pause** and **Resume** control that job. If the host is disconnected, or Moonraker refuses the start, the panel stays Disconnected and does not show a running print. Resin is not sent. A camera URL (MJPEG or a snapshot) sits beside that status. An offline printer or camera does not block the rest of the window.
 
-The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Delete**. Drag a selected model to move it. The move stays inside the active build volume on both the FDM bed and the MSLA vat.
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Duplicate**, **Rotate 90°**, or **Delete**. Drag a selected model to move it. The selection bar also duplicates, rotates about Z, and sets a uniform scale. The move, the copy, the rotation, and the scale stay inside the active build volume on both the FDM bed and the MSLA vat.
 
 Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and Benchy-style boat, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere.
 
@@ -98,7 +98,7 @@ To call a deployed stack, copy `packages/desktop/nodestudio.config.example.json`
 
 Add `CognitoDomain`, the hosted UI prefix (for example `nodestudio-<account-id>`). That prefix is not a stack output and it is not a secret. Do not add a client secret. The app client is public. **Sign in** opens the Cognito hosted UI with PKCE and the redirect `nodestudio://auth/callback`. After sign-in, Meshy says **Live API**. **Send** posts `POST /v1/design/chat` as server-sent events, and **Generate Model on Plate** posts `POST /v1/design/generate`. Both requests send the Cognito ID token as a bearer token. **Attach image** adds one png, jpeg, gif, or webp reference picture to that turn. The picture bytes go in the request. They are not written into the repo. The same four values can be set with `NODESTUDIO_USER_POOL_ID`, `NODESTUDIO_USER_POOL_CLIENT_ID`, `NODESTUDIO_API_ENDPOINT_URL`, and `NODESTUDIO_COGNITO_DOMAIN`.
 
-**Use local bypass** stays available when outputs are present, so the canvas and export still run if sign-in is not set up. Tokens are encrypted with `safeStorage` when the OS provides it.
+**Use local bypass** stays available when outputs are present, so the canvas and export still run if sign-in is not set up. With no `nodestudio.config.json`, the app stays on the local bypass and does not read or write a session. When sign-in does run, Cognito tokens are encrypted with `safeStorage` before they are written, and they are not logged. If the OS cannot encrypt, the session is kept for that window only and nothing is written to disk.
 
 **Save** and **Open** always use a file on this computer. With no config file, that is the only place a project is stored, and the bar under the header says so. After sign-in, **Save to account** stores the `.nodestudio` project and the current STL under that user's prefix (`snapshots/<user>/project.nodestudio` and `artifacts/<user>/mesh.stl`). **Open from account** loads both. The server chooses the keys. A request cannot name another user's prefix.
 
