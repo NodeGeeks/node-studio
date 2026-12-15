@@ -1,5 +1,5 @@
 import type { AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
-import { printerProfileSchema, visiblePrintSettings } from '@nodestudio/shared';
+import { printerProfileSchema, shrinkageCompensation, visiblePrintSettings } from '@nodestudio/shared';
 import type { PrinterLink } from '../machine-state';
 import type { PrinterMonitorState } from '../printer/moonraker';
 import { featureFloor } from '../geometry/process-rules';
@@ -352,6 +352,20 @@ export function PrinterPanel({
         {resin
           ? `Resin has no nozzle. In-plane features follow the ${profile.xyResolutionMicrons} µm pixel pitch (${floor.minXyMm} mm). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`
           : `Wall floor is ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`}
+      </p>
+      <Field
+        label="Material shrinkage"
+        unit="%"
+        min={0}
+        max={20}
+        step={0.1}
+        value={profile.materialShrinkagePercent}
+        onChange={(materialShrinkagePercent) => commit({ ...profile, materialShrinkagePercent })}
+      />
+      <p className="text-xs leading-relaxed text-[#b3a89a]" data-shrinkage>
+        {profile.materialShrinkagePercent > 0
+          ? `Slice and export grow the mesh by ${shrinkageCompensation(profile.materialShrinkagePercent).toFixed(3)}× so the printed size matches the design. Clearance stays ${profile.clearanceToleranceMm} mm.`
+          : `No shrinkage compensation. Slice and export keep the design size. Clearance stays ${profile.clearanceToleranceMm} mm.`}
       </p>
       <div className="space-y-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Slicer</h3>

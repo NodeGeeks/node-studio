@@ -10,6 +10,7 @@ import { compileNodeGraph } from './geometry/compile-graph';
 import { bytesToBase64, meshFromStlBase64, stlToMesh } from './geometry/stl';
 import { meshTo3mf, meshToStl } from './geometry/mesh-files';
 import type { CompiledMesh, GeometryNotice } from './geometry/mesh';
+import { compensateShrinkage, shrinkageSliceNote } from './geometry/shrinkage';
 import { bedNotices, featureNotices } from './geometry/process-rules';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
@@ -21,15 +22,22 @@ import {
   clampPlate,
   createInitialPlate,
   deleteModel,
+  duplicateModel,
   emptyCanvasGraph,
   mergeMeshes,
+  modelRotation,
+  modelScale,
   moveModel,
   nextModelId,
   offsetBounds,
-  placedMesh,
+  orientedBounds,
+  placeOnPlate,
   plateFromSaved,
+  rotateModelZ,
+  scaleModel,
   selectModel,
   setGeneratedGraph,
+  transformMesh,
   updateModelGraph,
   type PlateState,
 } from './plate/plate';
@@ -132,26 +140,36 @@ export function App() {
     for (const model of plate.models) {
       const compiled = meshes[model.id];
       if (!compiled) continue;
-      parts.push(placedMesh(compiled, model.offsetMm));
+      parts.push(placeOnPlate(compiled, model));
     }
     return mergeMeshes(parts);
   }, [meshes, plate.models]);
+  const printMesh = useMemo(
+    () => (mesh ? compensateShrinkage(mesh, profile.materialShrinkagePercent) : null),
+    [mesh, profile.materialShrinkagePercent],
+  );
   const meshToken = mesh
     ? `${mesh.triangleCount}:${mesh.bounds.min.x}:${mesh.bounds.min.y}:${mesh.bounds.max.x}:${mesh.bounds.max.y}:${mesh.bounds.max.z}`
     : 'none';
-  const viewModels = plate.models.flatMap((model) => {
-    const compiled = meshes[model.id];
-    if (!compiled) return [];
-    return [
-      {
-        id: model.id,
-        name: model.name,
-        mesh: compiled,
-        offsetMm: model.offsetMm,
-        selected: model.id === plate.selectedId,
-      },
-    ];
-  });
+  const viewModels = useMemo(
+    () =>
+      plate.models.flatMap((model) => {
+        const compiled = meshes[model.id];
+        if (!compiled) return [];
+        return [
+          {
+            id: model.id,
+            name: model.name,
+            mesh: transformMesh(compiled, modelRotation(model), modelScale(model)),
+            offsetMm: model.offsetMm,
+            rotationZDeg: modelRotation(model),
+            uniformScale: modelScale(model),
+            selected: model.id === plate.selectedId,
+          },
+        ];
+      }),
+    [meshes, plate.models, plate.selectedId],
+  );
   const localBypass = auth.config.api === 'mock' || auth.bypass;
   const designMode = localBypass ? 'mock' : 'live';
   const client = useMemo(
@@ -284,7 +302,10 @@ export function App() {
     for (const model of plate.models) {
       if (!model.stlBase64) printerNotices.push(...featureNotices(model.graph, profile));
       const compiled = meshes[model.id];
-      if (compiled) printerNotices.push(...bedNotices(offsetBounds(compiled.bounds, model.offsetMm), profile));
+      if (compiled) {
+        const oriented = orientedBounds(compiled.bounds, modelRotation(model), modelScale(model));
+        printerNotices.push(...bedNotices(offsetBounds(oriented, model.offsetMm), profile));
+      }
     }
     return [...compileNotices, ...printerNotices];
   }, [compileNotices, meshes, plate.models, profile]);
@@ -374,9 +395,9 @@ export function App() {
   }
 
   async function onExport(format: 'stl' | '3mf'): Promise<void> {
-    if (!api || !mesh) return;
+    if (!api || !printMesh) return;
     try {
-      const bytes = format === 'stl' ? meshToStl(mesh) : meshTo3mf(mesh);
+      const bytes = format === 'stl' ? meshToStl(printMesh) : meshTo3mf(printMesh);
       const result = await api.exportMesh({
         format,
         bytes,
@@ -401,18 +422,22 @@ export function App() {
     }
   }
 
+  function withShrinkageNote(note: string): string {
+    return [note, shrinkageSliceNote(profile.materialShrinkagePercent)].filter((item) => item.length > 0).join(' ');
+  }
+
   async function onSlice(): Promise<void> {
-    if (!mesh) return;
+    if (!printMesh) return;
     if (profile.kinematics === 'MSLA') {
       setSlice((current) => ({ ...current, busy: true, error: null }));
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       const resin = sliceResin({
-        mesh,
+        mesh: printMesh,
         profile,
         bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
       });
       setSlice({
-        plan: resin.plan,
+        plan: { ...resin.plan, note: withShrinkageNote(resin.plan.note) },
         gcode: resinSliceToText(resin),
         busy: false,
         error: null,
@@ -421,9 +446,9 @@ export function App() {
       });
       return;
     }
-    const plan = planSlices({ bounds: mesh.bounds, profile });
+    const plan = planSlices({ bounds: printMesh.bounds, profile });
     setSlice({
-      plan,
+      plan: { ...plan, note: withShrinkageNote(plan.note) },
       gcode: planToGcode(plan, profile),
       busy: Boolean(api),
       error: null,
@@ -432,12 +457,15 @@ export function App() {
     });
     if (!api || profile.kinematics !== 'FDM') return;
     try {
-      const result = await api.sliceMesh({ bytes: meshToStl(mesh), profile });
+      const result = await api.sliceMesh({ bytes: meshToStl(printMesh), profile });
       if (result.gcode) {
         const parsed = parseGcodeLayers(result.gcode);
         if (parsed.layers.length > 0) {
           setSlice({
-            plan: { ...parsed, note: result.hint ?? `Sliced with ${result.slicer === 'orca' ? 'OrcaSlicer' : 'PrusaSlicer'}.` },
+            plan: {
+              ...parsed,
+              note: withShrinkageNote(result.hint ?? `Sliced with ${result.slicer === 'orca' ? 'OrcaSlicer' : 'PrusaSlicer'}.`),
+            },
             gcode: result.gcode,
             busy: false,
             error: result.error,
@@ -451,7 +479,9 @@ export function App() {
         ...current,
         busy: false,
         error: result.error,
-        plan: current.plan ? { ...current.plan, note: result.hint ?? current.plan.note } : current.plan,
+        plan: current.plan
+          ? { ...current.plan, note: result.hint ? withShrinkageNote(result.hint) : current.plan.note }
+          : current.plan,
       }));
     } catch (error) {
       setSlice((current) => ({
@@ -697,15 +727,33 @@ export function App() {
               onSelect={(id) => setPlate((current) => selectModel(current, id))}
               onMove={(id, offset) => {
                 const compiled = meshes[id];
-                if (!compiled) return;
-                setPlate((current) => moveModel(current, id, offset, compiled.bounds, profile.buildVolumeMm));
+                const model = plate.models.find((item) => item.id === id);
+                if (!compiled || !model) return;
+                const bounds = orientedBounds(compiled.bounds, modelRotation(model), modelScale(model));
+                setPlate((current) => moveModel(current, id, offset, bounds, profile.buildVolumeMm));
               }}
               onDelete={(id) => setPlate((current) => deleteModel(current, id))}
+              onDuplicate={(id) => {
+                const compiled = meshes[id];
+                if (!compiled) return;
+                setPlate((current) => duplicateModel(current, id, compiled.bounds, profile.buildVolumeMm));
+              }}
+              onRotate={(id) => {
+                const compiled = meshes[id];
+                if (!compiled) return;
+                setPlate((current) => rotateModelZ(current, id, compiled.bounds, profile.buildVolumeMm));
+              }}
+              onScale={(id, next) => {
+                const compiled = meshes[id];
+                if (!compiled) return;
+                setPlate((current) => scaleModel(current, id, next, compiled.bounds, profile.buildVolumeMm));
+              }}
               onAdd={(kind: SampleKind) => void importSample(kind)}
               onImportFile={() => void importStlFile()}
               profile={profile}
               motionNote={slice.plan ? motionSummary(profile, slice.plan) : ''}
               resinLayers={slice.resinLayers}
+              previewMesh={printMesh}
             />
             <input
               ref={fileInput}
@@ -726,9 +774,9 @@ export function App() {
           <div className="flex min-h-64 flex-1 flex-col border-t border-[#3a342c]">
             <p className="border-b border-[#3a342c] px-3 py-1 text-xs text-[#b3a89a]">
               {selected?.stlBase64
-                ? `${selected.name} is an imported STL. Drag it on the bed, or right-click it to delete it.`
+                ? `${selected.name} is an imported STL. Drag it to move it. Duplicate, rotate, and scale stay inside the build volume. Right-click to delete it.`
                 : selected
-                  ? `Editing ${selected.name}`
+                  ? `Editing ${selected.name}. Drag to move. Duplicate, rotate, and scale stay inside the build volume.`
                   : 'Select a model on the bed to edit its nodes. Right-click empty bed to add an STL.'}
             </p>
             <div className="min-h-0 flex-1">

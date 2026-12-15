@@ -173,6 +173,8 @@ describe('system prompt', () => {
     assert.match(prompt, /AutoSplitWithPins/);
     assert.match(prompt, /alignment pins/);
     assert.match(prompt, /Mechanical clearance offset for mating parts is 0\.2 mm/);
+    assert.match(prompt, /Material shrinkage: 0 percent/);
+    assert.match(prompt, /Clearance is a separate offset/);
   });
 
   it('scales the wall rule with the nozzle', () => {
@@ -192,6 +194,8 @@ describe('system prompt', () => {
     assert.match(prompt, /resin vat volume of 130 x 80 x 165 mm/);
     assert.match(prompt, /AutoSplitWithPins/);
     assert.match(prompt, /Mechanical clearance offset for mating parts is 0\.15 mm/);
+    assert.match(prompt, /Material shrinkage: 0 percent/);
+    assert.match(prompt, /Clearance is a separate offset/);
     assert.doesNotMatch(prompt, /2 x nozzle diameter/);
     assert.doesNotMatch(prompt, /Minimum wall thickness/);
   });

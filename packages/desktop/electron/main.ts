@@ -14,6 +14,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printerProfileSchema } from '@nodestudio/shared';
 import { configFromEnv, mergePublicConfig, resolveDesktopConfig } from '../src/auth/config';
+import { openSession, sealSession, type TokenCipher } from '../src/auth/token-vault';
 import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
 import { parseMachineState, serializeMachineState } from '../src/machine-state';
 import { ipcChannels } from '../src/node-studio-api';
@@ -36,6 +37,14 @@ function preloadPath(): string {
 
 function sessionPath(): string {
   return join(app.getPath('userData'), 'auth-session.bin');
+}
+
+function sessionCipher(): TokenCipher {
+  return {
+    available: safeStorage.isEncryptionAvailable(),
+    encrypt: (plainText) => safeStorage.encryptString(plainText).toString('base64'),
+    decrypt: (cipherText) => safeStorage.decryptString(Buffer.from(cipherText, 'base64')),
+  };
 }
 
 function createWindow(): BrowserWindow {
@@ -354,9 +363,8 @@ function registerIpc(): void {
 
   ipcMain.handle(ipcChannels.readSession, async () => {
     try {
-      const cipher = await readFile(sessionPath(), 'utf8');
-      if (!safeStorage.isEncryptionAvailable()) return null;
-      return safeStorage.decryptString(Buffer.from(cipher, 'base64'));
+      const cipherText = await readFile(sessionPath(), 'utf8');
+      return openSession(cipherText, sessionCipher());
     } catch {
       return null;
     }
@@ -366,9 +374,10 @@ function registerIpc(): void {
     if (typeof plainText !== 'string' || plainText.length === 0 || plainText.length > secretByteLimit) {
       throw new Error('Session must be a string under 64 KB.');
     }
-    if (!safeStorage.isEncryptionAvailable()) return false;
-    const cipher = safeStorage.encryptString(plainText).toString('base64');
-    await writeFile(sessionPath(), cipher, 'utf8');
+    // Cognito tokens stay in the sealed file. Do not log plainText or cipherText.
+    const sealed = sealSession(plainText, sessionCipher());
+    if (!sealed.stored || !sealed.cipherText) return false;
+    await writeFile(sessionPath(), sealed.cipherText, 'utf8');
     return true;
   });
 

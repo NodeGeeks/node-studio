@@ -19,6 +19,8 @@ export interface ViewportModel {
   name: string;
   mesh: CompiledMesh;
   offsetMm: PlateOffset;
+  rotationZDeg: number;
+  uniformScale: number;
   selected: boolean;
 }
 
@@ -421,10 +423,14 @@ export function Viewport({
   onSelect,
   onMove,
   onDelete,
+  onDuplicate,
+  onRotate,
+  onScale,
   onAdd,
   onImportFile,
   profile,
   motionNote,
+  previewMesh,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
@@ -442,8 +448,12 @@ export function Viewport({
   onSelect: (id: string | null) => void;
   onMove: (id: string, offset: PlateOffset) => void;
   onDelete: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  onRotate: (id: string) => void;
+  onScale: (id: string, scale: number) => void;
   onAdd: (kind: SampleKind) => void;
   onImportFile: () => void;
+  previewMesh: CompiledMesh | null;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const hitModel = useRef(false);
@@ -558,10 +568,49 @@ export function Viewport({
         </p>
         <p className="text-[#b3a89a]">Z up · bed center is the origin</p>
         <p className="text-[#d6ff4a]" data-selected-model>
-          {selected ? `${selected.name} selected` : 'Click a model to select it'}
+          {selected
+            ? `${selected.name} selected · ${selected.rotationZDeg}° · ${selected.uniformScale}×`
+            : 'Click a model to select it'}
         </p>
+        {selected ? (
+          <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-1" data-plate-tools>
+            <button
+              type="button"
+              data-plate-action="duplicate"
+              className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+              onClick={() => onDuplicate(selected.id)}
+            >
+              Duplicate
+            </button>
+            <button
+              type="button"
+              data-plate-action="rotate"
+              className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+              onClick={() => onRotate(selected.id)}
+            >
+              Rotate 90°
+            </button>
+            <label className="flex items-center gap-1 rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6]">
+              Scale
+              <input
+                className="w-16 rounded border border-[#3a342c] bg-[#14120f] px-1 py-0.5 text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                type="number"
+                min={0.05}
+                max={20}
+                step={0.1}
+                value={selected.uniformScale}
+                aria-label="Uniform scale"
+                data-plate-action="scale"
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) onScale(selected.id, next);
+                }}
+              />
+            </label>
+          </div>
+        ) : null}
       </div>
-      <div className="absolute left-4 top-24 z-10 flex max-w-xs flex-col gap-1" data-heatmap-controls>
+      <div className="absolute left-4 top-40 z-10 flex max-w-xs flex-col gap-1" data-heatmap-controls>
         <div className="flex gap-1">
           <button
             type="button"
@@ -620,6 +669,30 @@ export function Viewport({
           <button
             type="button"
             role="menuitem"
+            data-model-action="duplicate"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            onClick={() => {
+              onDuplicate(menu.id);
+              setMenu(null);
+            }}
+          >
+            Duplicate
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-model-action="rotate"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            onClick={() => {
+              onRotate(menu.id);
+              setMenu(null);
+            }}
+          >
+            Rotate 90°
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             data-model-action="delete"
             className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
             onClick={() => {
@@ -671,7 +744,7 @@ export function Viewport({
       ) : null}
       {layers && layers.length > 0 && mesh ? (
         <LayerPreview
-          mesh={mesh}
+          mesh={previewMesh ?? mesh}
           zMm={layers[Math.min(layerThrough, layers.length - 1)]?.zMm ?? 0}
           volume={volume}
           kinematics={kinematics}

@@ -15,10 +15,23 @@ const layerHeightMm = z.number().finite().positive().min(0.01).max(2);
 const nozzleDiameterMm = z.number().finite().positive().min(0.05).max(3);
 const xyResolutionMicrons = z.number().finite().positive().min(1).max(2_000);
 const clearanceToleranceMm = z.number().finite().positive().max(5);
+/** Percent the material contracts as it cures. 0 leaves the mesh unchanged. */
+const materialShrinkagePercent = z.number().finite().min(0).max(20).default(0);
 const printSpeedMmS = z.number().finite().min(1).max(500);
 const hotendTempC = z.number().finite().min(0).max(450);
 const bedTempC = z.number().finite().min(0).max(150);
 const exposureTimeS = z.number().finite().min(0.1).max(120);
+
+/**
+ * Uniform scale applied at slice and export so a part that shrinks by
+ * `percent` still matches the designed size. 0 percent stays 1.
+ * Clearance is a separate offset and is not included here.
+ */
+export function shrinkageCompensation(percent: number): number {
+  if (!Number.isFinite(percent) || percent <= 0) return 1;
+  const clamped = Math.min(percent, 20);
+  return 1 / (1 - clamped / 100);
+}
 
 /** Friendly defaults for a PLA print and a short resin exposure. Older profiles omit these. */
 export function defaultPrintSettings(): {
@@ -106,6 +119,9 @@ export function defaultAxisDrives(): AxisDrives {
  * nominal value; pixel pitch lives in `xyResolutionMicrons`.
  * `axes` says which axes are belts and which are screws. It is filled with
  * {@link defaultAxisDrives} when an older profile omits it.
+ * `materialShrinkagePercent` is 0 when an older profile omits it. Slice and
+ * export grow the mesh by {@link shrinkageCompensation}. Clearance stays
+ * in `clearanceToleranceMm`.
  */
 export const printerProfileSchema = z
   .object({
@@ -119,6 +135,7 @@ export const printerProfileSchema = z
     xyResolutionMicrons,
     materialType: z.string().trim().min(1).max(80),
     clearanceToleranceMm,
+    materialShrinkagePercent,
     axes: axisDrivesSchema.default(defaultAxisDrives),
     printSpeedMmS: printSpeedMmS.default(60),
     hotendTempC: hotendTempC.default(210),

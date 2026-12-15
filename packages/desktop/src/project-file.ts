@@ -18,6 +18,8 @@ const plateModelSchema = z
         y: z.number().finite(),
       })
       .strict(),
+    rotationZDeg: z.number().finite().min(-3600).max(3600).default(0),
+    uniformScale: z.number().finite().positive().max(20).default(1),
     stlBase64: z.string().min(1).max(12_000_000).optional(),
   })
   .strict();
@@ -37,7 +39,7 @@ export type ProjectFile = z.infer<typeof projectFileSchema>;
 export function serializeProject(project: {
   printerProfile: PrinterProfile;
   graph: NodeGraph;
-  models?: z.infer<typeof plateModelSchema>[];
+  models?: Array<z.input<typeof plateModelSchema>>;
 }): string {
   return JSON.stringify(
     projectFileSchema.parse({
