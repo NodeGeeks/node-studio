@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CompiledMesh } from '../geometry/mesh.js';
-import { rasterizeLayer } from './layer-image.js';
+import { rasterizeLayer, rasterizeMask } from './layer-image.js';
 
 function boxMesh(): CompiledMesh {
   const positions = new Float32Array([
@@ -55,5 +55,28 @@ describe('layer image', () => {
     const top = rasterizeLayer({ mesh, zMm: 16, bed, color, longEdge: 80 });
     assert.ok(base.filledPixels > top.filledPixels);
     assert.ok(top.filledPixels > 0);
+  });
+
+  it('keeps Off binary and makes Smooth, Sharpen, and Contrast different edges', () => {
+    const positions = new Float32Array([0, 0, 0, 20, 0, 0, 0, 20, 0, 10, 10, 20]);
+    const indices = new Uint32Array([0, 1, 2, 0, 1, 3, 1, 2, 3, 2, 0, 3]);
+    const mesh: CompiledMesh = {
+      positions,
+      indices,
+      triangleCount: 4,
+      volumeMm3: 1,
+      bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: 20, y: 20, z: 20 } },
+    };
+    const bed = { x: 40, y: 40 };
+    const masks = (['off', 'smooth', 'sharpen', 'contrast'] as const).map((antiAliasing) =>
+      rasterizeMask({ mesh, zMm: 8, bed, antiAliasing, longEdge: 64 }),
+    );
+    const [off, smooth, sharpen, contrast] = masks;
+    assert.ok(off && smooth && sharpen && contrast);
+    assert.ok(off.gray.every((pixel) => pixel === 0 || pixel === 255));
+    assert.ok(smooth.gray.some((pixel) => pixel > 0 && pixel < 255));
+    assert.ok(sharpen.gray.some((pixel, index) => pixel !== smooth.gray[index]));
+    assert.ok(contrast.gray.some((pixel, index) => pixel !== smooth.gray[index]));
+    assert.ok(off.filledPixels > 0);
   });
 });

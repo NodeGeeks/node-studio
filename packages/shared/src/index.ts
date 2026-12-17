@@ -9,6 +9,8 @@ export {
 export type { ObjectKey, ResourceId, Vec3Mm } from './units.js';
 
 export {
+  antiAliasingLabel,
+  antiAliasingSchema,
   axisDriveSchema,
   axisDrivesSchema,
   axisMotionSchema,
@@ -17,10 +19,22 @@ export {
   defaultPrintSettings,
   kinematicsSchema,
   printerProfileSchema,
+  resinLayerExposureS,
+  resinLayerRole,
+  resinLayerRoleLabel,
   shrinkageCompensation,
   visiblePrintSettings,
 } from './printer-profile.js';
-export type { AxisDrive, AxisDrives, AxisMotion, BuildVolumeMm, Kinematics, PrinterProfile } from './printer-profile.js';
+export type {
+  AntiAliasing,
+  AxisDrive,
+  AxisDrives,
+  AxisMotion,
+  BuildVolumeMm,
+  Kinematics,
+  PrinterProfile,
+  ResinLayerRole,
+} from './printer-profile.js';
 
 export {
   autoSplitNodeSchema,

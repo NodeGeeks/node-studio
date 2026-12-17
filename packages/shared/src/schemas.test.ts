@@ -11,6 +11,9 @@ import {
   loadProjectResponseSchema,
   nodeGraphSchema,
   printerProfileSchema,
+  antiAliasingLabel,
+  resinLayerExposureS,
+  resinLayerRole,
   shrinkageCompensation,
   visiblePrintSettings,
 } from './index.js';
@@ -139,6 +142,12 @@ describe('printerProfileSchema', () => {
     assert.equal(profile.hotendTempC, 210);
     assert.equal(profile.bedTempC, 60);
     assert.equal(profile.exposureTimeS, 3);
+    assert.equal(profile.burnInLayerCount, 5);
+    assert.equal(profile.burnInExposureTimeS, 30);
+    assert.equal(profile.transitionLayerCount, 6);
+    assert.equal(profile.liftHeightMm, 6);
+    assert.equal(profile.liftSpeedMmS, 2);
+    assert.equal(profile.antiAliasing, 'off');
     assert.equal(profile.materialShrinkagePercent, 0);
     assert.equal(profile.clearanceToleranceMm, 0.2);
   });
@@ -158,9 +167,54 @@ describe('printerProfileSchema', () => {
     assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, materialShrinkagePercent: 21 }).success, false);
   });
 
-  it('shows heat on FDM and exposure time on resin', () => {
-    assert.deepEqual(visiblePrintSettings('FDM'), { speed: true, hotend: true, bed: true, exposure: false });
-    assert.deepEqual(visiblePrintSettings('MSLA'), { speed: false, hotend: false, bed: false, exposure: true });
+  it('shows heat on FDM and resin exposure, lift, and anti-aliasing on MSLA', () => {
+    assert.deepEqual(visiblePrintSettings('FDM'), {
+      speed: true,
+      hotend: true,
+      bed: true,
+      exposure: false,
+      burnIn: false,
+      transition: false,
+      lift: false,
+      antiAliasing: false,
+    });
+    assert.deepEqual(visiblePrintSettings('MSLA'), {
+      speed: false,
+      hotend: false,
+      bed: false,
+      exposure: true,
+      burnIn: true,
+      transition: true,
+      lift: true,
+      antiAliasing: true,
+    });
+    const resin = printerProfileSchema.parse(mslaProfile);
+    assert.equal(resinLayerRole(resin, 0), 'burn-in');
+    assert.equal(resinLayerRole(resin, 4), 'burn-in');
+    assert.equal(resinLayerRole(resin, 5), 'transition');
+    assert.equal(resinLayerRole(resin, 10), 'transition');
+    assert.equal(resinLayerRole(resin, 11), 'normal');
+    assert.equal(resinLayerExposureS(resin, 0), 30);
+    assert.equal(resinLayerExposureS(resin, 11), 3);
+    assert.ok(resinLayerExposureS(resin, 5) < 30 && resinLayerExposureS(resin, 5) > 3);
+    assert.equal(antiAliasingLabel('smooth'), 'Smooth');
+    assert.equal(antiAliasingLabel('sharpen'), 'Sharpen');
+    assert.equal(antiAliasingLabel('contrast'), 'Contrast');
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, antiAliasing: 'blur' }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, burnInLayerCount: 1.5 }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, liftHeightMm: -1 }).success, false);
+    const matched = printerProfileSchema.parse({
+      ...mslaProfile,
+      burnInLayerCount: 1,
+      burnInExposureTimeS: 10,
+      transitionLayerCount: 3,
+      exposureTimeS: 1,
+    });
+    assert.equal(resinLayerExposureS(matched, 0), 10);
+    assert.equal(resinLayerExposureS(matched, 1), 7.75);
+    assert.equal(resinLayerExposureS(matched, 2), 5.5);
+    assert.equal(resinLayerExposureS(matched, 3), 3.25);
+    assert.equal(resinLayerExposureS(matched, 4), 1);
   });
 
   it('accepts a 1500 mm Z and a ball screw on the gantry', () => {

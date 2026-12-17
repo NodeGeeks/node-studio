@@ -29,6 +29,7 @@ const PROTOCOL = 'nodestudio';
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 const projectByteLimit = 32 * 1024 * 1024;
 const meshByteLimit = 64 * 1024 * 1024;
+const sliceByteLimit = 256 * 1024 * 1024;
 const secretByteLimit = 64 * 1024;
 
 function preloadPath(): string {
@@ -101,6 +102,13 @@ function fileStem(name: unknown, fallback: string): string {
 
 function ensureExtension(filePath: string, extension: string): string {
   return filePath.toLowerCase().endsWith(`.${extension}`) ? filePath : `${filePath}.${extension}`;
+}
+
+function ensureSliceExtension(filePath: string, extension: 'sl1' | 'sl1s'): string {
+  const lower = filePath.toLowerCase();
+  if (extension === 'sl1s') return lower.endsWith('.sl1s') ? filePath : `${filePath}.sl1s`;
+  if (lower.endsWith('.sl1') && !lower.endsWith('.sl1s')) return filePath;
+  return `${filePath}.sl1`;
 }
 
 function asBytes(value: unknown): Uint8Array | null {
@@ -248,6 +256,27 @@ function registerIpc(): void {
     if (result.canceled || !result.filePath) return { canceled: true };
     const filePath = ensureExtension(result.filePath, 'gcode');
     await writeFile(filePath, contents, 'utf8');
+    return { canceled: false, filePath };
+  });
+
+  ipcMain.handle(ipcChannels.exportSlice, async (event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('Resin export payload is missing.');
+    const extension = 'extension' in payload ? payload.extension : undefined;
+    const suggestedName = 'suggestedName' in payload ? payload.suggestedName : undefined;
+    const rawBytes = 'bytes' in payload ? payload.bytes : undefined;
+    if (extension !== 'sl1' && extension !== 'sl1s') throw new Error('Resin export must be an SL1 file.');
+    const bytes = asBytes(rawBytes);
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > sliceByteLimit) {
+      throw new Error('Resin slice is empty or larger than 256 MB.');
+    }
+    const result = await saveDialog(event.sender, {
+      title: 'Export Prusa SL1',
+      defaultPath: fileStem(suggestedName, `part.${extension}`),
+      filters: [{ name: 'Prusa SL1', extensions: ['sl1', 'sl1s'] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    const filePath = ensureSliceExtension(result.filePath, extension);
+    await writeFile(filePath, bytes);
     return { canceled: false, filePath };
   });
 

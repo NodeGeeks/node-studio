@@ -21,6 +21,14 @@ const printSpeedMmS = z.number().finite().min(1).max(500);
 const hotendTempC = z.number().finite().min(0).max(450);
 const bedTempC = z.number().finite().min(0).max(150);
 const exposureTimeS = z.number().finite().min(0.1).max(120);
+const burnInLayerCount = z.number().int().min(0).max(200);
+const burnInExposureTimeS = z.number().finite().min(0.1).max(120);
+const transitionLayerCount = z.number().int().min(0).max(200);
+const liftHeightMm = z.number().finite().min(0).max(50);
+const liftSpeedMmS = z.number().finite().min(0.1).max(50);
+
+/** How the layer mask softens pixel edges. Off is a hard black-and-white mask. */
+export const antiAliasingSchema = z.enum(['off', 'smooth', 'sharpen', 'contrast']);
 
 /**
  * Uniform scale applied at slice and export so a part that shrinks by
@@ -39,22 +47,116 @@ export function defaultPrintSettings(): {
   hotendTempC: number;
   bedTempC: number;
   exposureTimeS: number;
+  burnInLayerCount: number;
+  burnInExposureTimeS: number;
+  transitionLayerCount: number;
+  liftHeightMm: number;
+  liftSpeedMmS: number;
+  antiAliasing: AntiAliasing;
 } {
-  return { printSpeedMmS: 60, hotendTempC: 210, bedTempC: 60, exposureTimeS: 3 };
+  return {
+    printSpeedMmS: 60,
+    hotendTempC: 210,
+    bedTempC: 60,
+    exposureTimeS: 3,
+    burnInLayerCount: 5,
+    burnInExposureTimeS: 30,
+    transitionLayerCount: 6,
+    liftHeightMm: 6,
+    liftSpeedMmS: 2,
+    antiAliasing: 'off',
+  };
+}
+
+export type AntiAliasing = z.infer<typeof antiAliasingSchema>;
+export type ResinLayerRole = 'burn-in' | 'transition' | 'normal';
+
+/** User-facing name for an anti-aliasing mode. */
+export function antiAliasingLabel(mode: AntiAliasing): string {
+  if (mode === 'smooth') return 'Smooth';
+  if (mode === 'sharpen') return 'Sharpen';
+  if (mode === 'contrast') return 'Contrast';
+  return 'Off';
+}
+
+export function resinLayerRole(
+  profile: { burnInLayerCount: number; transitionLayerCount: number },
+  index: number,
+): ResinLayerRole {
+  if (index < profile.burnInLayerCount) return 'burn-in';
+  if (index < profile.burnInLayerCount + profile.transitionLayerCount) return 'transition';
+  return 'normal';
+}
+
+export function resinLayerRoleLabel(role: ResinLayerRole): string {
+  if (role === 'burn-in') return 'Burn-in';
+  if (role === 'transition') return 'Transition';
+  return 'Normal';
+}
+
+/**
+ * Exposure for one layer. Burn-in layers stay at the burn-in time.
+ * Transition layers step from that time toward the normal time.
+ * The layer after the last transition is the normal time.
+ */
+export function resinLayerExposureS(
+  profile: {
+    burnInLayerCount: number;
+    transitionLayerCount: number;
+    burnInExposureTimeS: number;
+    exposureTimeS: number;
+  },
+  index: number,
+): number {
+  const bottom = profile.burnInExposureTimeS;
+  const normal = profile.exposureTimeS;
+  if (index < profile.burnInLayerCount) return bottom;
+  const into = index - profile.burnInLayerCount;
+  const fade = profile.transitionLayerCount;
+  if (fade > 0 && into < fade) {
+    const blended = bottom + (normal - bottom) * ((into + 1) / (fade + 1));
+    return Math.round(blended * 1000) / 1000;
+  }
+  return normal;
 }
 
 /**
  * Which print settings the window should show.
- * FDM gets speed and heat. Resin gets exposure time. The other process stays hidden.
+ * FDM gets speed and heat. Resin gets exposure, lift, and anti-aliasing.
+ * The other process stays hidden.
  */
 export function visiblePrintSettings(kinematics: Kinematics): {
   speed: boolean;
   hotend: boolean;
   bed: boolean;
   exposure: boolean;
+  burnIn: boolean;
+  transition: boolean;
+  lift: boolean;
+  antiAliasing: boolean;
 } {
-  if (kinematics === 'MSLA') return { speed: false, hotend: false, bed: false, exposure: true };
-  return { speed: true, hotend: true, bed: true, exposure: false };
+  if (kinematics === 'MSLA') {
+    return {
+      speed: false,
+      hotend: false,
+      bed: false,
+      exposure: true,
+      burnIn: true,
+      transition: true,
+      lift: true,
+      antiAliasing: true,
+    };
+  }
+  return {
+    speed: true,
+    hotend: true,
+    bed: true,
+    exposure: false,
+    burnIn: false,
+    transition: false,
+    lift: false,
+    antiAliasing: false,
+  };
 }
 
 /** How that axis is driven. A linear bearing is a guide, not a drive. */
@@ -122,6 +224,10 @@ export function defaultAxisDrives(): AxisDrives {
  * `materialShrinkagePercent` is 0 when an older profile omits it. Slice and
  * export grow the mesh by {@link shrinkageCompensation}. Clearance stays
  * in `clearanceToleranceMm`.
+ * Resin exposure defaults apply when an older profile omits them.
+ * `exposureTimeS` is the normal layer. Burn-in layers use
+ * `burnInExposureTimeS`. Transition layers fade between those two.
+ * Lift height and lift speed are for the resin time estimate.
  */
 export const printerProfileSchema = z
   .object({
@@ -141,6 +247,12 @@ export const printerProfileSchema = z
     hotendTempC: hotendTempC.default(210),
     bedTempC: bedTempC.default(60),
     exposureTimeS: exposureTimeS.default(3),
+    burnInLayerCount: burnInLayerCount.default(5),
+    burnInExposureTimeS: burnInExposureTimeS.default(30),
+    transitionLayerCount: transitionLayerCount.default(6),
+    liftHeightMm: liftHeightMm.default(6),
+    liftSpeedMmS: liftSpeedMmS.default(2),
+    antiAliasing: antiAliasingSchema.default('off'),
   })
   .strict()
   .superRefine((profile, ctx) => {

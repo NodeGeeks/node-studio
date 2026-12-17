@@ -43,14 +43,21 @@ import {
 } from './plate/plate';
 import { sampleStlCatalog } from './plate/sample-files';
 import type { SampleKind } from './plate/samples';
+import type { PrinterProfile } from '@nodestudio/shared';
 import { motionSummary } from './slicer/axis-motion';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
-import { resinSliceToText, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
+import { resinSliceArchive, resinSliceToText, resinTimeNote, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
 import { loadAccountProject, projectStorageNote, saveAccountProject } from './sync/project-sync';
 
 function desktopApi(): NodeStudioAPI | null {
   return window.nodeStudioAPI ?? null;
+}
+
+function timeNote(profile: PrinterProfile, plan: SlicePlan): string {
+  if (plan.layers.length === 0) return '';
+  if (profile.kinematics === 'MSLA') return resinTimeNote(profile, plan.layers.length);
+  return motionSummary(profile, plan);
 }
 
 function fileStem(label: string): string {
@@ -409,6 +416,30 @@ export function App() {
     }
   }
 
+  async function onExportResin(): Promise<void> {
+    if (!api || !printMesh || profile.kinematics !== 'MSLA') return;
+    setSlice((current) => ({ ...current, busy: true, error: null }));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    try {
+      const file = await resinSliceArchive({
+        mesh: printMesh,
+        profile,
+        bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
+        jobName: fileStem(label),
+      });
+      const result = await api.exportSlice({
+        bytes: file.bytes,
+        suggestedName: `${fileStem(label)}.${file.extension}`,
+        extension: file.extension,
+      });
+      if (!result.canceled) setFileError(null);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSlice((current) => ({ ...current, busy: false }));
+    }
+  }
+
   async function onExportGcode(): Promise<void> {
     if (!api || !slice.gcode) return;
     try {
@@ -647,9 +678,15 @@ export function App() {
           <ToolbarButton onClick={() => void onExport('3mf')} disabled={!api || !mesh}>
             Export 3MF
           </ToolbarButton>
-          <ToolbarButton onClick={() => void onExportGcode()} disabled={!api || !slice.gcode}>
-            Export G-code
-          </ToolbarButton>
+          {profile.kinematics === 'MSLA' ? (
+            <ToolbarButton onClick={() => void onExportResin()} disabled={!api || !printMesh || slice.busy}>
+              Export SL1
+            </ToolbarButton>
+          ) : (
+            <ToolbarButton onClick={() => void onExportGcode()} disabled={!api || !slice.gcode || slice.busy}>
+              Export G-code
+            </ToolbarButton>
+          )}
           <ToolbarButton
             onClick={() => {
               setPlate(createInitialPlate());
@@ -686,7 +723,7 @@ export function App() {
           onInvalid={(message) => setProfileError(message || null)}
           canSlice={Boolean(mesh) && !compiling}
           slicing={slice.busy}
-          sliceNote={[slice.plan?.note, slice.plan ? motionSummary(profile, slice.plan) : '', slice.error]
+          sliceNote={[slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
             .filter((item) => item && item.length > 0)
             .join(' ')}
           onSlice={() => void onSlice()}
@@ -751,7 +788,7 @@ export function App() {
               onAdd={(kind: SampleKind) => void importSample(kind)}
               onImportFile={() => void importStlFile()}
               profile={profile}
-              motionNote={slice.plan ? motionSummary(profile, slice.plan) : ''}
+              motionNote={slice.plan ? timeNote(profile, slice.plan) : ''}
               resinLayers={slice.resinLayers}
               previewMesh={printMesh}
             />

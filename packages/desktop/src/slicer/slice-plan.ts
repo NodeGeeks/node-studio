@@ -61,7 +61,7 @@ function planNote(profile: PrinterProfile, layerHeightMm: number, coarsened: boo
   const height = `${layerHeightMm} mm`;
   const coarsenedNote = coarsened ? ' Layer height was raised so the preview stays readable.' : '';
   if (profile.kinematics === 'MSLA') {
-    return `MSLA layer plan at ${height}. Resin has no nozzle. Export G-code saves this layer list, not a nozzle toolpath.${coarsenedNote}`;
+    return `MSLA layer plan at ${height}. Resin has no nozzle. Export SL1 writes the printer file, not this layer list.${coarsenedNote}`;
   }
   return `Local slice plan at ${height} layers. ${slicerInstallHint}${coarsenedNote}`;
 }

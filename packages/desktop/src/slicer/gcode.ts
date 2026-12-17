@@ -37,7 +37,8 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
       `; axis feeds mm/s: X ${feeds.xFeedMmS} ${profile.axes.x.motion}, Y ${feeds.yFeedMmS} ${profile.axes.y.motion}, Z ${feeds.zFeedMmS} ${profile.axes.z.motion}`,
     );
   } else {
-    lines.push(`; exposure seconds: ${profile.exposureTimeS}`);
+    lines.push('; This text is not a printer file. Export SL1 writes the resin slice.');
+    lines.push(`; normal exposure seconds: ${profile.exposureTimeS}`);
   }
   let extruded = 0;
   for (const layer of plan.layers) {
