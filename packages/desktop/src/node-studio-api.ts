@@ -8,6 +8,7 @@ export const ipcChannels = {
   loadProject: 'project:load',
   exportMesh: 'mesh:export',
   exportGcode: 'gcode:export',
+  exportSlice: 'slice:export',
   sliceMesh: 'slice:run',
   readMachine: 'machine:read',
   writeMachine: 'machine:write',
@@ -58,6 +59,12 @@ export interface ExportMeshResult {
 export interface ExportGcodeRequest {
   contents: string;
   suggestedName: string;
+}
+
+export interface ExportSliceRequest {
+  bytes: Uint8Array;
+  suggestedName: string;
+  extension: 'sl1' | 'sl1s';
 }
 
 export interface SliceMeshRequest {
@@ -123,6 +130,7 @@ export interface NodeStudioAPI {
   openStl: () => Promise<OpenStlResult>;
   exportMesh: (request: ExportMeshRequest) => Promise<ExportMeshResult>;
   exportGcode: (request: ExportGcodeRequest) => Promise<ExportMeshResult>;
+  exportSlice: (request: ExportSliceRequest) => Promise<ExportMeshResult>;
   sliceMesh: (request: SliceMeshRequest) => Promise<SliceMeshResult>;
   readMachine: () => Promise<unknown>;
   writeMachine: (contents: string) => Promise<void>;

@@ -34,6 +34,13 @@ export const defaultMslaProfile: PrinterProfile = printerProfileSchema.parse({
   xyResolutionMicrons: 35,
   materialType: 'Standard resin',
   clearanceToleranceMm: 0.15,
+  exposureTimeS: 3,
+  burnInLayerCount: 5,
+  burnInExposureTimeS: 30,
+  transitionLayerCount: 6,
+  liftHeightMm: 6,
+  liftSpeedMmS: 2,
+  antiAliasing: 'off',
 });
 
 export const defaultProfiles: Record<Kinematics, PrinterProfile> = {

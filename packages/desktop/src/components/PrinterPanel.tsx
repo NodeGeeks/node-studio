@@ -1,5 +1,5 @@
-import type { AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
-import { printerProfileSchema, shrinkageCompensation, visiblePrintSettings } from '@nodestudio/shared';
+import type { AntiAliasing, AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
+import { antiAliasingLabel, printerProfileSchema, shrinkageCompensation, visiblePrintSettings } from '@nodestudio/shared';
 import type { PrinterLink } from '../machine-state';
 import type { PrinterMonitorState } from '../printer/moonraker';
 import { featureFloor } from '../geometry/process-rules';
@@ -118,6 +118,7 @@ export function PrinterPanel({
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
   const resin = profile.kinematics === 'MSLA';
+  const shown = visiblePrintSettings(profile.kinematics);
 
   function commit(next: PrinterProfile): void {
     const parsed = printerProfileSchema.safeParse(next);
@@ -298,7 +299,7 @@ export function PrinterPanel({
       )}
       <div className="space-y-2" data-print-settings={profile.kinematics}>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Print</h3>
-        {visiblePrintSettings(profile.kinematics).speed ? (
+        {shown.speed ? (
           <Field
             label="Print speed"
             unit="mm/s"
@@ -309,7 +310,7 @@ export function PrinterPanel({
             onChange={(printSpeedMmS) => commit({ ...profile, printSpeedMmS })}
           />
         ) : null}
-        {visiblePrintSettings(profile.kinematics).hotend ? (
+        {shown.hotend ? (
           <Field
             label="Hotend"
             unit="°C"
@@ -320,7 +321,7 @@ export function PrinterPanel({
             onChange={(hotendTempC) => commit({ ...profile, hotendTempC })}
           />
         ) : null}
-        {visiblePrintSettings(profile.kinematics).bed ? (
+        {shown.bed ? (
           <Field
             label="Bed heat"
             unit="°C"
@@ -331,9 +332,42 @@ export function PrinterPanel({
             onChange={(bedTempC) => commit({ ...profile, bedTempC })}
           />
         ) : null}
-        {visiblePrintSettings(profile.kinematics).exposure ? (
+        {shown.burnIn ? (
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Burn-in layers"
+              unit="layers"
+              min={0}
+              max={200}
+              step={1}
+              value={profile.burnInLayerCount}
+              onChange={(burnInLayerCount) => commit({ ...profile, burnInLayerCount })}
+            />
+            <Field
+              label="Burn-in exposure"
+              unit="s"
+              min={0.1}
+              max={120}
+              step={0.1}
+              value={profile.burnInExposureTimeS}
+              onChange={(burnInExposureTimeS) => commit({ ...profile, burnInExposureTimeS })}
+            />
+          </div>
+        ) : null}
+        {shown.transition ? (
           <Field
-            label="Exposure time"
+            label="Transition layers"
+            unit="layers"
+            min={0}
+            max={200}
+            step={1}
+            value={profile.transitionLayerCount}
+            onChange={(transitionLayerCount) => commit({ ...profile, transitionLayerCount })}
+          />
+        ) : null}
+        {shown.exposure ? (
+          <Field
+            label="Normal exposure"
             unit="s"
             min={0.1}
             max={120}
@@ -342,9 +376,53 @@ export function PrinterPanel({
             onChange={(exposureTimeS) => commit({ ...profile, exposureTimeS })}
           />
         ) : null}
+        {shown.lift ? (
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Lift height"
+              unit="mm"
+              min={0}
+              max={50}
+              step={0.5}
+              value={profile.liftHeightMm}
+              onChange={(liftHeightMm) => commit({ ...profile, liftHeightMm })}
+            />
+            <Field
+              label="Lift speed"
+              unit="mm/s"
+              min={0.1}
+              max={50}
+              step={0.1}
+              value={profile.liftSpeedMmS}
+              onChange={(liftSpeedMmS) => commit({ ...profile, liftSpeedMmS })}
+            />
+          </div>
+        ) : null}
+        {shown.antiAliasing ? (
+          <label className="block">
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Anti-aliasing</span>
+            <select
+              className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+              aria-label="Anti-aliasing"
+              value={profile.antiAliasing}
+              onChange={(event) => {
+                const antiAliasing = event.target.value as AntiAliasing;
+                if (antiAliasing === 'off' || antiAliasing === 'smooth' || antiAliasing === 'sharpen' || antiAliasing === 'contrast') {
+                  commit({ ...profile, antiAliasing });
+                }
+              }}
+            >
+              {(['off', 'smooth', 'sharpen', 'contrast'] as const).map((mode) => (
+                <option key={mode} value={mode}>
+                  {antiAliasingLabel(mode)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <p className="text-xs leading-relaxed text-[#b3a89a]">
           {resin
-            ? 'Exposure time is how long the resin sees the light on each layer. It is saved with this printer.'
+            ? 'Burn-in layers stay at the burn-in exposure. Transition layers fade to the normal exposure. Lift height and lift speed are added to the time estimate.'
             : 'Speed and heat are saved with this printer. Resin exposure stays on the MSLA profile.'}
         </p>
       </div>
@@ -385,7 +463,7 @@ export function PrinterPanel({
         ) : (
           <p className="text-xs leading-relaxed text-[#b3a89a]">
             {resin
-              ? 'Slice the compiled mesh into resin layer images. Each layer uses this profile’s exposure time. The FDM slicer is not called.'
+              ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called, and resin is not sent to Moonraker.'
               : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
           </p>
         )}

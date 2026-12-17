@@ -4,6 +4,7 @@ import {
   type ControlPrintRequest,
   type ExportGcodeRequest,
   type ExportMeshRequest,
+  type ExportSliceRequest,
   type NodeStudioAPI,
   type PrintOnPrinterRequest,
   type SliceMeshRequest,
@@ -35,6 +36,12 @@ const api: NodeStudioAPI = {
       suggestedName: request.suggestedName,
     }),
   exportGcode: (request: ExportGcodeRequest) => ipcRenderer.invoke(ipcChannels.exportGcode, request),
+  exportSlice: (request: ExportSliceRequest) =>
+    ipcRenderer.invoke(ipcChannels.exportSlice, {
+      bytes: meshBytes(request.bytes),
+      suggestedName: request.suggestedName,
+      extension: request.extension,
+    }),
   sliceMesh: (request: SliceMeshRequest) =>
     ipcRenderer.invoke(ipcChannels.sliceMesh, {
       bytes: meshBytes(request.bytes),

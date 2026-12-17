@@ -73,7 +73,7 @@ export function estimatePlanSeconds(plan: SlicePlan, feeds: AxisFeeds): number {
   return seconds;
 }
 
-function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number): string {
   const whole = Math.max(1, Math.round(seconds));
   if (whole < 90) return `About ${whole} s`;
   const minutes = Math.round(whole / 60);

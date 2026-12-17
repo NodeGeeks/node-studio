@@ -2,7 +2,7 @@ import { Edges, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { BuildVolumeMm, Kinematics, PrinterProfile } from '@nodestudio/shared';
+import { antiAliasingLabel, resinLayerRoleLabel, type BuildVolumeMm, type Kinematics, type PrinterProfile } from '@nodestudio/shared';
 import { heatmapLegend, meshHeatColors, type HeatmapMode } from '../geometry/heatmaps';
 import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh';
 import type { PlateOffset } from '../plate/plate';
@@ -389,12 +389,13 @@ function LayerPreview({
       <p className="text-xs text-[#f4efe6]">Layer preview</p>
       <p className="mb-1 text-[10px] text-[#b3a89a]" data-layer-caption>
         {layerLabel} · {zMm.toFixed(2)} mm
-        {exposureTimeS != null ? ` · ${exposureTimeS} s` : ''}
+        {image ? ` · ${resinLayerRoleLabel(image.role)} · ${image.exposureTimeS} s · ${antiAliasingLabel(image.antiAliasing)}` : ''}
+        {!image && exposureTimeS != null ? ` · ${exposureTimeS} s` : ''}
       </p>
       <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
       <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">
-        {exposureTimeS != null
-          ? `Resin layer image. Exposed for ${exposureTimeS} s.`
+        {image
+          ? `Resin layer image. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
           : 'Filled shape of this layer on the bed.'}
       </p>
     </div>
@@ -765,7 +766,7 @@ export function Viewport({
             max={Math.max(0, layers.length - 1)}
             step={1}
             value={Math.min(layerThrough, layers.length - 1)}
-            aria-label="G-code layer"
+            aria-label={resin ? 'Resin layer' : 'G-code layer'}
             onChange={(event) => onLayerThrough(Number(event.target.value))}
           />
         </label>

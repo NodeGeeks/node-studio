@@ -1,3 +1,4 @@
+import type { AntiAliasing } from '@nodestudio/shared';
 import type { CompiledMesh } from '../geometry/mesh.js';
 
 export interface LayerBitmap {
@@ -158,6 +159,237 @@ function fillSegments(
     }
   }
   return filled;
+}
+
+export interface LayerMask {
+  width: number;
+  height: number;
+  /** 0 is unexposed. 255 is a full exposure. Values between are anti-aliasing. */
+  gray: Uint8Array;
+  filledPixels: number;
+}
+
+/** Screen-sized mask. The long edge is in pixels, and the bed keeps its aspect. */
+export function previewMaskSize(bed: { x: number; y: number }, longEdge: number): { width: number; height: number } {
+  const bedX = Math.max(bed.x, 1);
+  const bedY = Math.max(bed.y, 1);
+  const width = bedX >= bedY ? longEdge : Math.max(8, Math.round((longEdge * bedX) / bedY));
+  const height = bedY >= bedX ? longEdge : Math.max(8, Math.round((longEdge * bedY) / bedX));
+  return { width, height };
+}
+
+/**
+ * Printer mask for one resin layer. Bed X runs left to right. Bed Y runs
+ * bottom to top in the mesh and top to bottom in the image. Off is a hard
+ * threshold. Smooth, Sharpen, and Contrast keep gray edges.
+ */
+export function rasterizeMask(input: {
+  mesh: CompiledMesh;
+  zMm: number;
+  bed: { x: number; y: number };
+  antiAliasing: AntiAliasing;
+  longEdge?: number;
+  size?: { width: number; height: number };
+}): LayerMask {
+  const bedX = Math.max(input.bed.x, 1e-6);
+  const bedY = Math.max(input.bed.y, 1e-6);
+  const size = input.size ?? previewMaskSize({ x: bedX, y: bedY }, input.longEdge ?? 144);
+  const width = Math.max(1, size.width);
+  const height = Math.max(1, size.height);
+  const samples = input.antiAliasing === 'off' ? 1 : 4;
+  const coverage = new Float32Array(width * height);
+  fillSpanCoverage(coverage, width, height, bedX, bedY, planeSegments(input.mesh, input.zMm), samples);
+  fillCoplanarCoverage(coverage, width, height, bedX, bedY, input.mesh, input.zMm, samples);
+  for (let index = 0; index < coverage.length; index += 1) {
+    const value = coverage[index] ?? 0;
+    coverage[index] = value < 0 ? 0 : value > 1 ? 1 : value;
+  }
+  const gray = applyAntiAliasing(coverage, width, height, input.antiAliasing);
+  let filledPixels = 0;
+  for (let index = 0; index < gray.length; index += 1) {
+    if ((gray[index] ?? 0) > 0) filledPixels += 1;
+  }
+  return { width, height, gray, filledPixels };
+}
+
+/** Tint a mask for the layer preview. Full exposure uses `color`. Empty stays the bed. */
+export function maskPreviewRgba(gray: Uint8Array, color: Rgb): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(gray.length * 4);
+  for (let index = 0; index < gray.length; index += 1) {
+    const blend = (gray[index] ?? 0) / 255;
+    const offset = index * 4;
+    rgba[offset] = Math.round(20 + (color.r - 20) * blend);
+    rgba[offset + 1] = Math.round(18 + (color.g - 18) * blend);
+    rgba[offset + 2] = Math.round(15 + (color.b - 15) * blend);
+    rgba[offset + 3] = 255;
+  }
+  return rgba;
+}
+
+function fillSpanCoverage(
+  coverage: Float32Array,
+  width: number,
+  height: number,
+  bedX: number,
+  bedY: number,
+  segments: Array<[Xy, Xy]>,
+  samples: number,
+): void {
+  if (segments.length === 0) return;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const [start, end] of segments) {
+    minY = Math.min(minY, start.y, end.y);
+    maxY = Math.max(maxY, start.y, end.y);
+  }
+  if (!(maxY > minY)) return;
+  const sampleRows = height * samples;
+  const weight = 1 / samples;
+  const rowFor = (worldY: number) => ((bedY / 2 - worldY) / bedY) * sampleRows - 0.5;
+  const first = Math.max(0, Math.floor(rowFor(maxY)) - 1);
+  const last = Math.min(sampleRows - 1, Math.ceil(rowFor(minY)) + 1);
+  for (let sampleY = first; sampleY <= last; sampleY += 1) {
+    const worldY = bedY / 2 - ((sampleY + 0.5) / sampleRows) * bedY;
+    const crossings: number[] = [];
+    for (const [start, end] of segments) {
+      const low = Math.min(start.y, end.y);
+      const high = Math.max(start.y, end.y);
+      if (worldY < low || worldY >= high) continue;
+      const t = (worldY - start.y) / (end.y - start.y);
+      crossings.push(start.x + (end.x - start.x) * t);
+    }
+    crossings.sort((a, b) => a - b);
+    const row = Math.floor(sampleY / samples);
+    for (let pair = 0; pair + 1 < crossings.length; pair += 2) {
+      const left = crossings[pair];
+      const right = crossings[pair + 1];
+      if (left === undefined || right === undefined) continue;
+      const x0 = ((Math.min(left, right) + bedX / 2) / bedX) * width;
+      const x1 = ((Math.max(left, right) + bedX / 2) / bedX) * width;
+      addSpan(coverage, width, row, x0, x1, weight);
+    }
+  }
+}
+
+function addSpan(
+  coverage: Float32Array,
+  width: number,
+  y: number,
+  x0: number,
+  x1: number,
+  weight: number,
+): void {
+  if (!(x1 > x0) || y < 0) return;
+  const left = Math.max(0, x0);
+  const right = Math.min(width, x1);
+  if (!(right > left)) return;
+  const start = Math.floor(left);
+  const end = Math.min(width - 1, Math.ceil(right) - 1);
+  const base = y * width;
+  for (let x = start; x <= end; x += 1) {
+    const overlap = Math.min(right, x + 1) - Math.max(left, x);
+    if (overlap <= 0) continue;
+    const index = base + x;
+    coverage[index] = (coverage[index] ?? 0) + overlap * weight;
+  }
+}
+
+function fillCoplanarCoverage(
+  coverage: Float32Array,
+  width: number,
+  height: number,
+  bedX: number,
+  bedY: number,
+  mesh: CompiledMesh,
+  zMm: number,
+  samples: number,
+): void {
+  const indices = mesh.indices;
+  const weight = 1 / (samples * samples);
+  for (let triangle = 0; triangle < indices.length; triangle += 3) {
+    const a = vertexAt(mesh, indices[triangle] ?? 0);
+    const b = vertexAt(mesh, indices[triangle + 1] ?? 0);
+    const c = vertexAt(mesh, indices[triangle + 2] ?? 0);
+    if (Math.abs(a.z - zMm) > 1e-3 || Math.abs(b.z - zMm) > 1e-3 || Math.abs(c.z - zMm) > 1e-3) continue;
+    const ax = ((a.x + bedX / 2) / bedX) * width;
+    const ay = ((bedY / 2 - a.y) / bedY) * height;
+    const bx = ((b.x + bedX / 2) / bedX) * width;
+    const by = ((bedY / 2 - b.y) / bedY) * height;
+    const cx = ((c.x + bedX / 2) / bedX) * width;
+    const cy = ((bedY / 2 - c.y) / bedY) * height;
+    const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const maxX = Math.min(width - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const maxY = Math.min(height - 1, Math.ceil(Math.max(ay, by, cy)));
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(area) < 1e-6) continue;
+    for (let py = minY; py <= maxY; py += 1) {
+      for (let px = minX; px <= maxX; px += 1) {
+        let hits = 0;
+        for (let sy = 0; sy < samples; sy += 1) {
+          for (let sx = 0; sx < samples; sx += 1) {
+            const x = px + (sx + 0.5) / samples;
+            const y = py + (sy + 0.5) / samples;
+            const w0 = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / area;
+            const w1 = ((cx - bx) * (y - by) - (cy - by) * (x - bx)) / area;
+            const w2 = 1 - w0 - w1;
+            if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) hits += 1;
+          }
+        }
+        if (hits === 0) continue;
+        const index = py * width + px;
+        coverage[index] = (coverage[index] ?? 0) + hits * weight;
+      }
+    }
+  }
+}
+
+function applyAntiAliasing(
+  coverage: Float32Array,
+  width: number,
+  height: number,
+  mode: AntiAliasing,
+): Uint8Array {
+  const gray = new Uint8Array(coverage.length);
+  if (mode === 'off') {
+    for (let index = 0; index < coverage.length; index += 1) gray[index] = (coverage[index] ?? 0) >= 0.5 ? 255 : 0;
+    return gray;
+  }
+  const blurred = mode === 'smooth' ? null : boxBlur(coverage, width, height);
+  for (let index = 0; index < coverage.length; index += 1) {
+    const solid = coverage[index] ?? 0;
+    const soft = blurred ? (blurred[index] ?? 0) : solid;
+    let value = solid;
+    if (mode === 'sharpen') value = solid + 1.75 * (solid - soft);
+    else if (mode === 'contrast') value = (soft - 0.5) * 2.4 + 0.5;
+    gray[index] = coverageToByte(value);
+  }
+  return gray;
+}
+
+function coverageToByte(value: number): number {
+  if (value <= 0) return 0;
+  if (value >= 1) return 255;
+  return Math.round(value * 255);
+}
+
+function boxBlur(source: Float32Array, width: number, height: number): Float32Array {
+  const blurred = new Float32Array(source.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const yy = Math.min(height - 1, Math.max(0, y + dy));
+        const row = yy * width;
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const xx = Math.min(width - 1, Math.max(0, x + dx));
+          sum += source[row + xx] ?? 0;
+        }
+      }
+      blurred[y * width + x] = sum / 9;
+    }
+  }
+  return blurred;
 }
 
 function fillCoplanar(
