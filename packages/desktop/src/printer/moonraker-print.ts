@@ -1,15 +1,7 @@
 import { moonrakerQueryUrl, type PrinterAddress } from './moonraker.js';
+import type { PrintControl, PrintJobResult } from './types.js';
 
-export interface PrintJobResult {
-  connection: 'connected' | 'disconnected';
-  /** True only when Moonraker accepted print/start. */
-  started: boolean;
-  paused: boolean;
-  filename: string | null;
-  detail: string;
-}
-
-export type PrintControl = 'pause' | 'resume';
+export type { PrintControl, PrintJobResult };
 
 const gcodeByteLimit = 8_000_000;
 

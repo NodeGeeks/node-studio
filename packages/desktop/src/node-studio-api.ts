@@ -1,6 +1,6 @@
 import type { PrinterProfile } from '@nodestudio/shared';
-import type { PrinterAddress, PrinterMonitorState } from './printer/moonraker';
-import type { PrintControl, PrintJobResult } from './printer/moonraker-print';
+import type { DiscoveredPrinter, PrinterMonitorState, PrinterProtocol, PrinterTarget } from './printer/types';
+import type { PrintControl, PrintJobResult } from './printer/types';
 
 /** IPC channels shared by the Electron main process and the preload bridge. */
 export const ipcChannels = {
@@ -15,6 +15,9 @@ export const ipcChannels = {
   queryPrinter: 'printer:query',
   printOnPrinter: 'printer:print',
   controlPrint: 'printer:control',
+  discoverPrinters: 'printer:discover',
+  readPrinterCamera: 'printer:camera',
+  closePrinter: 'printer:close',
   openStl: 'mesh:open',
   secureAvailable: 'secure:available',
   secureEncrypt: 'secure:encrypt',
@@ -79,20 +82,17 @@ export interface SliceMeshResult {
   error: string | null;
 }
 
-export interface PrintOnPrinterRequest {
-  host: string;
-  port: number;
+export interface PrintOnPrinterRequest extends PrinterTarget {
   filename: string;
   gcode: string;
+  bytes?: Uint8Array;
 }
 
-export interface ControlPrintRequest {
-  host: string;
-  port: number;
+export interface ControlPrintRequest extends PrinterTarget {
   action: PrintControl;
 }
 
-export type { PrinterAddress, PrinterMonitorState, PrintJobResult };
+export type { DiscoveredPrinter, PrinterMonitorState, PrinterProtocol, PrinterTarget, PrintJobResult };
 
 /**
  * Public stack outputs the desktop app understands.
@@ -134,9 +134,12 @@ export interface NodeStudioAPI {
   sliceMesh: (request: SliceMeshRequest) => Promise<SliceMeshResult>;
   readMachine: () => Promise<unknown>;
   writeMachine: (contents: string) => Promise<void>;
-  queryPrinter: (address: PrinterAddress) => Promise<PrinterMonitorState>;
+  queryPrinter: (target: PrinterTarget) => Promise<PrinterMonitorState>;
   printOnPrinter: (request: PrintOnPrinterRequest) => Promise<PrintJobResult>;
   controlPrint: (request: ControlPrintRequest) => Promise<PrintJobResult>;
+  discoverPrinters: (protocol: PrinterProtocol) => Promise<DiscoveredPrinter[]>;
+  readPrinterCamera: (target: PrinterTarget) => Promise<{ mime: string; dataUrl: string } | null>;
+  closePrinter: () => Promise<void>;
   secureStore: {
     available: () => Promise<boolean>;
     encrypt: (plainText: string) => Promise<string | null>;

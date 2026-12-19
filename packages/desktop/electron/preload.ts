@@ -10,7 +10,7 @@ import {
   type SliceMeshRequest,
   type TokenExchangeRequest,
 } from '../src/node-studio-api';
-import type { PrinterAddress } from '../src/printer/moonraker';
+import type { PrinterProtocol, PrinterTarget } from '../src/printer/types';
 
 function meshBytes(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -49,9 +49,16 @@ const api: NodeStudioAPI = {
     }),
   readMachine: () => ipcRenderer.invoke(ipcChannels.readMachine),
   writeMachine: (contents) => ipcRenderer.invoke(ipcChannels.writeMachine, contents),
-  queryPrinter: (address: PrinterAddress) => ipcRenderer.invoke(ipcChannels.queryPrinter, address),
-  printOnPrinter: (request: PrintOnPrinterRequest) => ipcRenderer.invoke(ipcChannels.printOnPrinter, request),
+  queryPrinter: (target: PrinterTarget) => ipcRenderer.invoke(ipcChannels.queryPrinter, target),
+  printOnPrinter: (request: PrintOnPrinterRequest) =>
+    ipcRenderer.invoke(ipcChannels.printOnPrinter, {
+      ...request,
+      bytes: request.bytes ? meshBytes(request.bytes) : undefined,
+    }),
   controlPrint: (request: ControlPrintRequest) => ipcRenderer.invoke(ipcChannels.controlPrint, request),
+  discoverPrinters: (protocol: PrinterProtocol) => ipcRenderer.invoke(ipcChannels.discoverPrinters, protocol),
+  readPrinterCamera: (target: PrinterTarget) => ipcRenderer.invoke(ipcChannels.readPrinterCamera, target),
+  closePrinter: () => ipcRenderer.invoke(ipcChannels.closePrinter),
   secureStore: {
     available: () => ipcRenderer.invoke(ipcChannels.secureAvailable),
     encrypt: (plainText) => ipcRenderer.invoke(ipcChannels.secureEncrypt, plainText),

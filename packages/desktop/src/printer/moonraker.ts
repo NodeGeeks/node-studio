@@ -1,50 +1,19 @@
-export interface PrinterAddress {
-  host: string;
-  port: number;
-}
+import {
+  disconnectedMonitor as disconnectedFor,
+  monitorLabel,
+  parseCameraUrl,
+  parsePrinterAddress,
+  type CameraKind,
+  type PrinterAddress,
+  type PrinterMonitorState,
+  type PrinterProtocol,
+} from './types.js';
 
-export interface PrinterMonitorState {
-  protocol: 'moonraker';
-  connection: 'connected' | 'disconnected';
-  activity: 'idle' | 'printing' | 'paused' | 'complete' | 'error';
-  /** Fraction from 0 to 1 when the protocol reports it. */
-  progress: number | null;
-  filename: string | null;
-  detail: string;
-}
+export type { CameraKind, PrinterAddress, PrinterMonitorState };
+export { monitorLabel, parseCameraUrl, parsePrinterAddress };
 
-export function disconnectedMonitor(detail: string): PrinterMonitorState {
-  return {
-    protocol: 'moonraker',
-    connection: 'disconnected',
-    activity: 'idle',
-    progress: null,
-    filename: null,
-    detail,
-  };
-}
-
-export function monitorLabel(state: PrinterMonitorState): string {
-  if (state.connection === 'disconnected') return 'Disconnected';
-  if (state.activity === 'printing' || state.activity === 'paused') {
-    const percent = state.progress === null ? '' : ` ${Math.round(state.progress * 100)}%`;
-    return state.activity === 'printing' ? `Printing${percent}` : `Paused${percent}`;
-  }
-  if (state.activity === 'complete') return 'Connected · complete';
-  if (state.activity === 'error') return 'Connected · error';
-  return 'Connected';
-}
-
-export function parsePrinterAddress(host: string, port: number): { ok: true; address: PrinterAddress } | { ok: false; message: string } {
-  const trimmed = host.trim();
-  if (!trimmed) return { ok: false, message: 'Enter the printer host.' };
-  if (trimmed.length > 253 || /[\s/@\\]/.test(trimmed) || trimmed.includes('://')) {
-    return { ok: false, message: 'Host must be a LAN name or IP, without a scheme or password.' };
-  }
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    return { ok: false, message: 'Port must be from 1 to 65535.' };
-  }
-  return { ok: true, address: { host: trimmed, port } };
+export function disconnectedMonitor(detail: string, protocol: PrinterProtocol = 'moonraker'): PrinterMonitorState {
+  return disconnectedFor(detail, protocol);
 }
 
 export function moonrakerQueryUrl(address: PrinterAddress): string {
@@ -101,27 +70,9 @@ export function parseMoonrakerStatus(body: unknown): PrinterMonitorState {
     progress,
     filename,
     detail: filename ? `${rawState} · ${filename}` : rawState,
+    cameraUrl: null,
+    cameraNote: null,
   };
-}
-
-export type CameraKind = 'mjpeg' | 'snapshot';
-
-export function parseCameraUrl(value: string): { ok: true; url: string; kind: CameraKind } | { ok: false; message: string } {
-  const trimmed = value.trim();
-  if (!trimmed) return { ok: false, message: 'Enter a camera URL.' };
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return { ok: false, message: 'Camera URL must be an http or https address.' };
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return { ok: false, message: 'Camera URL must be http or https.' };
-  }
-  if (url.username || url.password) return { ok: false, message: 'Put the camera token in the path or query, not in the userinfo.' };
-  const haystack = `${url.pathname}${url.search}`.toLowerCase();
-  const mjpeg = /mjpeg|mjpg|action=stream|videostream/.test(haystack);
-  return { ok: true, url: url.toString(), kind: mjpeg ? 'mjpeg' : 'snapshot' };
 }
 
 export async function readMoonraker(
@@ -147,4 +98,10 @@ export async function readMoonraker(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Default Moonraker webcam path used by Mainsail and Fluidd. */
+export function moonrakerCameraUrl(address: PrinterAddress): string {
+  const host = address.host.includes(':') && !address.host.startsWith('[') ? `[${address.host}]` : address.host;
+  return `http://${host}/webcam/?action=stream`;
 }
