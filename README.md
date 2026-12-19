@@ -23,6 +23,10 @@ npm run synth
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
+## GitHub Pages
+
+The showcase and tutorial live in `docs/`. They are static files. GitHub Pages can publish that folder from `main` after Pages is turned on for this repository: Settings → Pages → Deploy from a branch → `main` → `/docs`. The expected project URL is `https://nodegeeks.github.io/node-studio/`. Pages is a repository setting. This tree does not turn it on.
+
 ## Shared contracts
 
 `@nodestudio/shared` exports strict Zod schemas and inferred types for:
