@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NodeStudio tutorial</title>
+    <meta
+      name="description"
+      content="Install NodeStudio, use local bypass, set a printer profile, add models, slice, export, connect a printer, and open the camera."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site">
+      <div class="bar">
+        <span class="mark" aria-hidden="true"></span>
+        <a class="brand" href="index.html">NodeStudio</a>
+        <nav>
+          <a href="index.html">Showcase</a>
+          <a href="tutorial.html" aria-current="page">Tutorial</a>
+          <a href="https://github.com/NodeGeeks/node-studio">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <p class="kicker">Tutorial</p>
+        <h1>From a fresh clone to a sliced plate.</h1>
+        <p class="lede">
+          These steps follow the desktop app on <code>main</code>. You do not
+          need an AWS deploy. The window title is NodeStudio. The assistant is
+          Meshy.
+        </p>
+      </section>
+
+      <ol class="steps">
+        <li>
+          <h3>Install Node.js 22 or newer</h3>
+          <p>
+            NodeStudio needs Node.js 22 or newer and a display. Check the
+            version:
+          </p>
+          <pre><code>node -v</code></pre>
+          <p>
+            Clone the repository and open that folder. Git and npm must be
+            available on the same machine.
+          </p>
+          <pre><code>git clone https://github.com/NodeGeeks/node-studio.git
+cd node-studio</code></pre>
+        </li>
+
+        <li>
+          <h3>Install packages and start the app</h3>
+          <p>From the repository root:</p>
+          <pre><code>npm install
+npm run dev</code></pre>
+          <p>
+            <code>npm run dev</code> opens the Electron window. File dialogs
+            and printer sockets run in that window. Leave the terminal open
+            while you work.
+          </p>
+        </li>
+
+        <li>
+          <h3>Stay on local bypass</h3>
+          <p>
+            With no <code>nodestudio.config.json</code>, the header says
+            <strong>Local bypass</strong>. The note under the header says
+            projects stay on this computer. Meshy says <strong>Local mock</strong>.
+            Chat and Generate Model on Plate do not call AWS.
+          </p>
+          <p>
+            Save and Open write a <code>.nodestudio</code> file on this disk.
+            You can finish this tutorial without signing in.
+          </p>
+          <p>
+            If a config file is present later, Use local bypass stays
+            available so the canvas and export still run.
+          </p>
+        </li>
+
+        <li>
+          <h3>Set a printer profile</h3>
+          <p>
+            The left panel is Printer. Saved profiles starts with Default FDM,
+            Default MSLA, and Tall gantry.
+          </p>
+          <p><strong>FDM.</strong> Click FDM. The default bed is 220 × 220 × 250 mm. Nozzle diameter is shown. Print speed, hotend, and bed heat are the FDM print settings. Wall notes use 2 × the nozzle.</p>
+          <p><strong>MSLA.</strong> Click MSLA. The default vat is 150 × 80 × 175 mm. XY resolution is shown in microns. The nozzle field is hidden. Burn-in, transition, normal exposure, lift, and anti-aliasing are the resin print settings.</p>
+          <p>
+            Change X, Y, and Z to rescale the bed. Each axis motion is Belt,
+            Lead screw, or Ball screw. A screw axis shows pitch in mm/rev. A
+            belt has no pitch.
+          </p>
+          <p>
+            Tall gantry is 600 × 600 × 1500 mm. X is a ball screw at 20 mm/rev,
+            Y is a belt, and Z is a ball screw at 10 mm/rev. Pick it from
+            Saved profiles when you want that machine.
+          </p>
+          <p>
+            Material shrinkage is a percent. Leave it at 0 to keep the design
+            size. Raise it when the printed part shrinks. Slice and export
+            then grow the mesh. Clearance stays a separate millimetre value.
+          </p>
+          <p>
+            Save as new copies the active profile. Delete removes a saved
+            profile when more than one remains.
+          </p>
+        </li>
+
+        <li>
+          <h3>Add models</h3>
+          <p>
+            The window opens on a sample plate. Sample in the header restores
+            that plate.
+          </p>
+          <p>
+            Right-click an empty part of the bed. The menu lists Sphere,
+            Pyramid, Character, and Benchy, plus Choose a file… for any STL.
+            Those four samples are files in the repository. They are not
+            downloaded.
+          </p>
+          <p>
+            Click a model to select it. Drag to move it. Use Duplicate,
+            Rotate 90°, and Scale on the selection bar, or right-click the
+            model for Duplicate, Rotate 90°, and Delete. Moves stay inside
+            the active build volume.
+          </p>
+          <p>
+            To ask Meshy, type a part description and click Generate Model on
+            Plate. On local bypass that uses the local mock. Attach image
+            adds one png, jpeg, gif, or webp picture to the turn.
+          </p>
+          <p>
+            The Graph bar under the bed can add BasePrimitive, Extrude,
+            Fillet, BooleanDiff, or AutoSplit. Changing a parameter
+            recompiles the mesh.
+          </p>
+        </li>
+
+        <li>
+          <h3>Slice</h3>
+          <p>
+            Click Slice in the left panel. Wait until Slicing… finishes.
+          </p>
+          <p>
+            On FDM, OrcaSlicer or PrusaSlicer runs when it is on PATH.
+            OrcaSlicer is tried first. If neither binary is installed, the
+            window says so and shows a local slice plan. Toolpath lines and a
+            filled layer picture appear on the bed. Drag the layer slider to
+            move through the print.
+          </p>
+          <p>
+            On MSLA, Slice builds resin layer images. The FDM slicer is not
+            called. The layer preview is the resin mask. Anti-aliasing can be
+            Off, Smooth, Sharpen, or Contrast. The caption names burn-in,
+            transition, or normal, and that layer’s exposure.
+          </p>
+          <p>
+            Overhang and Wall thickness recolor the mesh. Turn a toggle on
+            again to clear it. On MSLA, wall thickness uses the XY pixel and
+            the resin layer height.
+          </p>
+        </li>
+
+        <li>
+          <h3>Export</h3>
+          <p>
+            Export STL and Export 3MF write the compiled mesh. The save
+            dialog is the Electron window.
+          </p>
+          <p>
+            On FDM, Export G-code writes the slicer toolpath, or the local
+            slice plan when no slicer CLI is installed. Slice first so the
+            button is enabled.
+          </p>
+          <p>
+            On MSLA, Export SL1 writes a Prusa SL1 archive: a zip of
+            <code>config.ini</code> and one grayscale PNG per layer. Original
+            Prusa SL1 reads a <code>.sl1</code> file. Original Prusa SL1S
+            SPEED reads a <code>.sl1s</code> file.
+          </p>
+        </li>
+
+        <li>
+          <h3>Connect a printer</h3>
+          <p>
+            In Printer connection, pick the protocol that matches the
+            machine. Enter Host. Port fills in for that protocol. Moonraker
+            is usually 7125.
+          </p>
+          <p>
+            OctoPrint needs the API key. PrusaLink needs the username and
+            password from the printer. Bambu LAN needs the serial number and
+            access code. ChiTu SDCP can use Discover, then click the printer
+            that appears.
+          </p>
+          <p>
+            Click Connect. The panel shows Connected, or Disconnected when
+            the printer does not answer. A refused start stays Disconnected
+            and does not show a running print.
+          </p>
+          <p>
+            On FDM, slice first, then Send print when the connection can
+            start that file. Bambu starts a sliced 3MF. NodeStudio FDM
+            G-code can be uploaded to Bambu and is not started. Print,
+            pause, and resume on Bambu need LAN Only Mode and Developer
+            Mode.
+          </p>
+          <p>
+            On MSLA, PrusaLink can receive the SL1 archive with Send SL1.
+            ChiTu SDCP is status and camera only. A Prusa SL1 file is not
+            sent to a ChiTu printer.
+          </p>
+          <p>
+            Pause and Resume appear while a job is printing or paused, when
+            that protocol supports them. Disconnect closes the watch.
+          </p>
+        </li>
+
+        <li>
+          <h3>Camera</h3>
+          <p>
+            Camera URL takes an MJPEG stream or a snapshot. The picture sits
+            beside the connection status. OctoPrint’s usual stream is
+            <code>http://&lt;host&gt;/webcam/?action=stream</code>.
+          </p>
+          <p>
+            When the printer exposes a snapshot or a frame the window can
+            read, that picture is shown too. A dead camera stays on this
+            panel and does not block the bed, the graph, or Meshy.
+          </p>
+          <p>
+            The URL must be http or https. A file URL is rejected.
+          </p>
+        </li>
+      </ol>
+
+      <section>
+        <h2>You are done when</h2>
+        <ul>
+          <li>The header says Local bypass, unless you later add AWS config yourself.</li>
+          <li>The bed matches the FDM, MSLA, or tall gantry profile you picked.</li>
+          <li>A sample or your STL is on the plate.</li>
+          <li>Slice has drawn layers, and export wrote a file.</li>
+          <li>Connect reports the printer, and the camera view is either a picture or a clear offline note.</li>
+        </ul>
+        <div class="actions">
+          <a class="button" href="index.html">Back to the showcase</a>
+        </div>
+      </section>
+    </main>
+    <footer class="site">
+      <div class="bar">
+        <span>NodeStudio tutorial</span>
+        <span>Local bypass needs no AWS deploy</span>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NodeStudio</title>
+    <meta
+      name="description"
+      content="NodeStudio is a desktop app for FDM and resin printing: a print bed, a node graph, Meshy, slicing, and local printer connections."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site">
+      <div class="bar">
+        <span class="mark" aria-hidden="true"></span>
+        <a class="brand" href="index.html">NodeStudio</a>
+        <nav>
+          <a href="index.html" aria-current="page">Showcase</a>
+          <a href="tutorial.html">Tutorial</a>
+          <a href="https://github.com/NodeGeeks/node-studio">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <p class="kicker">Desktop app</p>
+        <h1>Design on a print bed, then slice for FDM or resin.</h1>
+        <p class="lede">
+          NodeStudio is an Electron desktop app. The window title is NodeStudio.
+          You place models on a bed that matches the active printer, edit a node
+          graph, talk to Meshy, slice, and send a job to a printer on the local
+          network.
+        </p>
+        <div class="actions">
+          <a class="button solid" href="tutorial.html">Start the tutorial</a>
+          <a class="button" href="https://github.com/NodeGeeks/node-studio">Open the repository</a>
+        </div>
+        <figure class="shot">
+          <img
+            src="images/fdm-window.png"
+            alt="NodeStudio window with an FDM bed, a sample plate, the node graph, and Meshy on the right."
+            width="1920"
+            height="1200"
+          />
+        </figure>
+        <p class="caption">
+          The FDM window: printer panel on the left, bed in the center, node
+          graph below, Meshy on the right. Local bypass is on, so Meshy uses a
+          local mock.
+        </p>
+      </section>
+
+      <section>
+        <h2>What the app is</h2>
+        <p>
+          NodeStudio keeps the printer profile, the plate, and the node graph in
+          one window. Save and Open write a <code>.nodestudio</code> file on
+          this computer. With no AWS config, projects stay on this disk. Chat
+          and Generate Model on Plate stay on this computer as well.
+        </p>
+        <div class="grid">
+          <article class="card">
+            <p class="kicker">Bed</p>
+            <h3>Print bed</h3>
+            <p>
+              The 3D view is a print bed. The grid and the volume cage match
+              the active build volume. Click a model to select it. Drag to
+              move. Duplicate, rotate 90°, and scale stay inside that volume.
+            </p>
+          </article>
+          <article class="card">
+            <p class="kicker">Graph</p>
+            <h3>Node graph</h3>
+            <p>
+              The canvas edits BasePrimitive, Extrude, Fillet, BooleanDiff, and
+              AutoSplit. Parameter changes recompile the mesh. Meshy can place
+              a graph on the plate with Generate Model on Plate.
+            </p>
+          </article>
+          <article class="card">
+            <p class="kicker">Meshy</p>
+            <h3>Meshy</h3>
+            <p>
+              Meshy is the design assistant. Describe a part, attach a
+              reference image, and send. On local bypass the panel says Local
+              mock. After AWS sign-in it says Live API.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>FDM and resin</h2>
+        <div class="split">
+          <article class="card">
+            <p class="kicker fdm">FDM</p>
+            <h3>Filament</h3>
+            <p>
+              The default FDM bed is 220 × 220 × 250 mm with a 0.4 mm nozzle.
+              Wall warnings use 2 × nozzle diameter. Print settings are speed,
+              hotend temperature, and bed temperature. Slice uses OrcaSlicer or
+              PrusaSlicer when one of those is on PATH. Otherwise the bed shows
+              a local slice plan.
+            </p>
+          </article>
+          <article class="card">
+            <p class="kicker msla">MSLA</p>
+            <h3>Resin</h3>
+            <p>
+              The default MSLA vat is 150 × 80 × 175 mm with 35 µm XY
+              resolution. Resin has no nozzle. Print settings are burn-in
+              layers and exposure, transition layers, normal exposure, lift
+              height, lift speed, and anti-aliasing. Slice writes layer images.
+              Export SL1 writes a Prusa SL1 archive.
+            </p>
+          </article>
+        </div>
+        <figure class="shot" style="margin-top: 20px">
+          <img
+            src="images/msla-vat.png"
+            alt="NodeStudio switched to the default MSLA profile, with a 150 by 80 by 175 millimetre vat."
+            width="1920"
+            height="1200"
+          />
+        </figure>
+        <p class="caption">
+          Switching to MSLA restores the resin profile and rescales the bed.
+          The nozzle field is hidden. XY resolution is shown in microns.
+        </p>
+      </section>
+
+      <section>
+        <h2>Slicing</h2>
+        <p>
+          Slice compiles the current mesh. After a slice, a layer slider shows
+          a filled picture of that layer. On FDM the picture sits next to the
+          toolpath lines, and the slicer note estimates time from the axis
+          drives. On MSLA the picture is the resin mask. The caption names
+          burn-in, transition, or normal, and that layer’s exposure.
+        </p>
+        <div class="split">
+          <figure>
+            <img
+              class="shot"
+              src="images/fdm-sliced.png"
+              alt="FDM slice on the NodeStudio bed, with a layer slider and a layer preview."
+              width="1920"
+              height="1200"
+            />
+            <figcaption class="caption">FDM after Slice: toolpath layers and a filled layer preview.</figcaption>
+          </figure>
+          <figure>
+            <img
+              class="shot"
+              src="images/msla-sliced.png"
+              alt="MSLA slice in NodeStudio, with a resin layer preview and Smooth anti-aliasing."
+              width="1920"
+              height="1200"
+            />
+            <figcaption class="caption">MSLA after Slice: resin mask, Smooth anti-aliasing, and exposure on the preview.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section>
+        <h2>Custom machines</h2>
+        <p>
+          Saved profiles include the default FDM bed, the default MSLA vat, and
+          a tall gantry. Each axis is a belt, a lead screw, or a ball screw.
+          Screw axes store pitch in millimetres per revolution. A linear
+          bearing guides the carriage. Pitch is the screw.
+        </p>
+        <div class="card">
+          <p class="kicker fdm">Tall gantry</p>
+          <h3>600 × 600 × 1500 mm</h3>
+          <p>
+            The tall gantry is an FDM machine with 1500 mm of Z travel. X is a
+            ball screw at 20 mm/rev. Y is a belt. Z is a ball screw at
+            10 mm/rev. The nozzle is 0.6 mm and the material is PETG. After
+            Slice, the time estimate calls out that Z ball screw and its
+            1500 mm of travel.
+          </p>
+        </div>
+        <p>
+          Material shrinkage is a percent on both FDM and MSLA. At 0 the mesh
+          is unchanged. Above 0, slice and export grow every axis so the
+          printed part matches the design. Clearance stays its own millimetre
+          offset.
+        </p>
+      </section>
+
+      <section>
+        <h2>Local printers and camera</h2>
+        <p>
+          Printer connection picks a LAN protocol. The desktop process opens
+          the socket. The panel shows Connected, Printing with progress when
+          the printer reports it, or Disconnected when the printer does not
+          answer. A camera URL, MJPEG or a snapshot, sits beside that status.
+          An offline printer or camera does not block the rest of the window.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Connection</th>
+              <th>What it does on the LAN</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Moonraker</td>
+              <td>Klipper, usually port 7125. Send print uploads FDM G-code and starts it. Pause and Resume control that job. Stock Elegoo Neptune 4 and OrangeStorm machines use this path.</td>
+            </tr>
+            <tr>
+              <td>PrusaLink</td>
+              <td>Username and password from the printer. Uploads a Prusa SL1 archive or FDM G-code and starts it. A camera snapshot is read when the printer exposes one.</td>
+            </tr>
+            <tr>
+              <td>OctoPrint</td>
+              <td>API key. Uploads G-code, starts, pauses, resumes, and reads progress. The usual webcam stream is <code>/webcam/?action=stream</code>.</td>
+            </tr>
+            <tr>
+              <td>Bambu LAN</td>
+              <td>Serial number and access code. Status and camera work with those. Print, pause, and resume need LAN Only Mode and Developer Mode. Bambu starts a sliced 3MF. NodeStudio FDM G-code can be uploaded and is not started.</td>
+            </tr>
+            <tr>
+              <td>ChiTu SDCP</td>
+              <td>Discover broadcasts on UDP 3000. Status uses WebSocket 3030. Resin is not uploaded: ChiTu printers read CTB or GOO, and an SL1 archive is for Prusa.</td>
+            </tr>
+            <tr>
+              <td>Anycubic LAN</td>
+              <td>Newer FDM printers in LAN Mode. Upload, start, pause, resume, and progress use that LAN session. Kobra 2 and earlier do not use this handshake.</td>
+            </tr>
+          </tbody>
+        </table>
+        <figure class="shot">
+          <img
+            src="images/bambu-connection.png"
+            alt="NodeStudio printer connection set to Bambu LAN, with host, port, serial, and access code fields."
+            width="1920"
+            height="1200"
+          />
+        </figure>
+        <p class="caption">
+          The connection picker. This shot is Bambu LAN: host, port 8883,
+          serial, and access code. The camera view sits beside Connect.
+        </p>
+        <p>
+          Photon resin printers on the older undocumented TCP port, Anycubic
+          cloud tokens, Bambu cloud, and hosted Prusa Connect are not
+          connected.
+        </p>
+      </section>
+
+      <section>
+        <h2>Next</h2>
+        <p>
+          The tutorial walks through install, local bypass, a printer profile,
+          adding models, slice, export, a printer connection, and the camera.
+        </p>
+        <div class="actions">
+          <a class="button solid" href="tutorial.html">Open the tutorial</a>
+        </div>
+      </section>
+    </main>
+    <footer class="site">
+      <div class="bar">
+        <span>NodeStudio · window title stays NodeStudio</span>
+        <span>Meshy is the design assistant</span>
+      </div>
+    </footer>
+  </body>
+</html>
