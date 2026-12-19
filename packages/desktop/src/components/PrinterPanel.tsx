@@ -2,6 +2,7 @@ import type { AntiAliasing, AxisMotion, Kinematics, PrinterProfile } from '@node
 import { antiAliasingLabel, printerProfileSchema, shrinkageCompensation, visiblePrintSettings } from '@nodestudio/shared';
 import type { PrinterLink } from '../machine-state';
 import type { PrinterMonitorState } from '../printer/moonraker';
+import type { DiscoveredPrinter } from '../printer/types';
 import { featureFloor } from '../geometry/process-rules';
 import {
   activeProfile,
@@ -91,6 +92,9 @@ export function PrinterPanel({
   onDisconnect,
   canSend,
   sending,
+  cameraSnapshot,
+  discovered,
+  onDiscover,
   onSend,
   onPause,
   onResume,
@@ -111,6 +115,9 @@ export function PrinterPanel({
   onDisconnect: () => void;
   canSend: boolean;
   sending: boolean;
+  cameraSnapshot: string | null;
+  discovered: DiscoveredPrinter[];
+  onDiscover: () => void;
   onSend: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -463,7 +470,7 @@ export function PrinterPanel({
         ) : (
           <p className="text-xs leading-relaxed text-[#b3a89a]">
             {resin
-              ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called, and resin is not sent to Moonraker.'
+              ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
               : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
           </p>
         )}
@@ -479,6 +486,9 @@ export function PrinterPanel({
         resin={resin}
         canSend={canSend}
         sending={sending}
+        cameraSnapshot={cameraSnapshot}
+        discovered={discovered}
+        onDiscover={onDiscover}
         onSend={onSend}
         onPause={onPause}
         onResume={onResume}

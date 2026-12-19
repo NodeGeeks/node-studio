@@ -18,8 +18,16 @@ import { openSession, sealSession, type TokenCipher } from '../src/auth/token-va
 import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
 import { parseMachineState, serializeMachineState } from '../src/machine-state';
 import { ipcChannels } from '../src/node-studio-api';
-import { parsePrinterAddress, readMoonraker } from '../src/printer/moonraker';
-import { controlPrint, uploadAndStartPrint } from '../src/printer/moonraker-print';
+import {
+  closePrinterSessions,
+  controlPrinterJob,
+  discoverPrinters,
+  parsePrinterTarget,
+  queryPrinter,
+  readPrinterCamera,
+  startPrinterJob,
+} from '../src/printer/session';
+import { disconnectedMonitor, isPrinterProtocol } from '../src/printer/types';
 import { sliceWithSidecar } from './slicer-host';
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
@@ -306,39 +314,43 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(ipcChannels.queryPrinter, async (_event, payload: unknown) => {
-    if (typeof payload !== 'object' || payload === null) {
-      return { protocol: 'moonraker', connection: 'disconnected', activity: 'idle', progress: null, filename: null, detail: 'Disconnected.' };
-    }
-    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
-    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
-    const address = parsePrinterAddress(host, port);
-    if (!address.ok) {
-      return { protocol: 'moonraker', connection: 'disconnected', activity: 'idle', progress: null, filename: null, detail: address.message };
-    }
-    return readMoonraker(address.address, fetch);
+    const parsed = parsePrinterTarget(payload);
+    if (!parsed.ok) return disconnectedMonitor(parsed.message, parsed.protocol);
+    return queryPrinter(parsed.target, fetch);
   });
 
   ipcMain.handle(ipcChannels.printOnPrinter, async (_event, payload: unknown) => {
     const refused = { connection: 'disconnected' as const, started: false, paused: false, filename: null, detail: 'Disconnected.' };
+    const parsed = parsePrinterTarget(payload);
+    if (!parsed.ok) return { ...refused, detail: parsed.message };
     if (typeof payload !== 'object' || payload === null) return refused;
-    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
-    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
     const filename = 'filename' in payload && typeof payload.filename === 'string' ? payload.filename : 'part.gcode';
     const gcode = 'gcode' in payload && typeof payload.gcode === 'string' ? payload.gcode : '';
-    const address = parsePrinterAddress(host, port);
-    if (!address.ok) return { ...refused, detail: address.message };
-    return uploadAndStartPrint(address.address, filename, gcode, fetch);
+    const bytes = 'bytes' in payload ? asBytes(payload.bytes) : null;
+    return startPrinterJob(parsed.target, { filename, gcode, bytes }, fetch);
   });
 
   ipcMain.handle(ipcChannels.controlPrint, async (_event, payload: unknown) => {
     const refused = { connection: 'disconnected' as const, started: false, paused: false, filename: null, detail: 'Disconnected.' };
-    if (typeof payload !== 'object' || payload === null) return refused;
-    const host = 'host' in payload && typeof payload.host === 'string' ? payload.host : '';
-    const port = 'port' in payload && typeof payload.port === 'number' ? payload.port : 0;
-    const action = 'action' in payload && payload.action === 'resume' ? 'resume' : 'pause';
-    const address = parsePrinterAddress(host, port);
-    if (!address.ok) return { ...refused, detail: address.message };
-    return controlPrint(address.address, action, fetch);
+    const parsed = parsePrinterTarget(payload);
+    if (!parsed.ok) return { ...refused, detail: parsed.message };
+    const action = typeof payload === 'object' && payload !== null && 'action' in payload && payload.action === 'resume' ? 'resume' : 'pause';
+    return controlPrinterJob(parsed.target, action, fetch);
+  });
+
+  ipcMain.handle(ipcChannels.discoverPrinters, async (_event, protocol: unknown) => {
+    if (!isPrinterProtocol(protocol)) return [];
+    return discoverPrinters(protocol);
+  });
+
+  ipcMain.handle(ipcChannels.readPrinterCamera, async (_event, payload: unknown) => {
+    const parsed = parsePrinterTarget(payload);
+    if (!parsed.ok) return null;
+    return readPrinterCamera(parsed.target, fetch);
+  });
+
+  ipcMain.handle(ipcChannels.closePrinter, async () => {
+    await closePrinterSessions();
   });
 
   ipcMain.handle(ipcChannels.secureAvailable, () => safeStorage.isEncryptionAvailable());

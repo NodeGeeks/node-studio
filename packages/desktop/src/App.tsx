@@ -15,6 +15,7 @@ import { bedNotices, featureNotices } from './geometry/process-rules';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
+import type { DiscoveredPrinter, PrinterTarget } from './printer/types';
 import { parseProject, serializeProject } from './project-file';
 import { activeProfile, replaceActive, type ProfileLibrary } from './profiles';
 import {
@@ -111,6 +112,8 @@ export function App() {
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
   const [sending, setSending] = useState(false);
+  const [cameraSnapshot, setCameraSnapshot] = useState<string | null>(null);
+  const [discovered, setDiscovered] = useState<DiscoveredPrinter[]>([]);
   const [slice, setSlice] = useState<SliceView>({
     plan: null,
     gcode: null,
@@ -276,24 +279,44 @@ export function App() {
     setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
   }, [profile.id, meshToken]);
 
+  function printerTarget(): PrinterTarget | null {
+    const parsed = parsePrinterAddress(link.host, link.port);
+    if (!parsed.ok) return null;
+    return {
+      protocol: link.protocol,
+      host: parsed.address.host,
+      port: parsed.address.port,
+      apiKey: link.apiKey,
+      username: link.username,
+      serial: link.serial,
+    };
+  }
+
   useEffect(() => {
     if (!watching) return undefined;
     let cancel = false;
     const poll = async (): Promise<void> => {
       const parsed = parsePrinterAddress(link.host, link.port);
       if (!parsed.ok) {
-        if (!cancel) setMonitor(disconnectedMonitor(parsed.message));
+        if (!cancel) setMonitor(disconnectedMonitor(parsed.message, link.protocol));
         return;
       }
       if (!api) {
-        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. Printer status runs in the Electron window.'));
+        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. Printer status runs in the Electron window.', link.protocol));
         return;
       }
       try {
-        const next = await api.queryPrinter(parsed.address);
+        const next = await api.queryPrinter({
+          protocol: link.protocol,
+          host: parsed.address.host,
+          port: parsed.address.port,
+          apiKey: link.apiKey,
+          username: link.username,
+          serial: link.serial,
+        });
         if (!cancel) setMonitor(next);
       } catch {
-        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+        if (!cancel) setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.', link.protocol));
       }
     };
     void poll();
@@ -302,7 +325,35 @@ export function App() {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [api, link.host, link.port, watching]);
+  }, [api, link.host, link.port, link.protocol, link.apiKey, link.username, link.serial, watching]);
+
+  useEffect(() => {
+    if (!watching || monitor.connection !== 'connected' || !api?.readPrinterCamera) {
+      setCameraSnapshot(null);
+      return undefined;
+    }
+    if (link.cameraUrl.trim()) {
+      setCameraSnapshot(null);
+      return undefined;
+    }
+    let cancel = false;
+    const pull = async (): Promise<void> => {
+      const target = printerTarget();
+      if (!target) return;
+      try {
+        const frame = await api.readPrinterCamera(target);
+        if (!cancel) setCameraSnapshot(frame?.dataUrl ?? null);
+      } catch {
+        if (!cancel) setCameraSnapshot(null);
+      }
+    };
+    void pull();
+    const timer = window.setInterval(() => void pull(), 3_000);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [api, link, monitor.connection, watching]);
 
   const notices = useMemo(() => {
     const printerNotices: GeometryNotice[] = [];
@@ -524,54 +575,78 @@ export function App() {
   }
 
   async function onSendPrint(): Promise<void> {
-    if (profile.kinematics !== 'FDM') return;
-    const parsed = parsePrinterAddress(link.host, link.port);
-    if (monitor.connection !== 'connected' || !parsed.ok) {
-      setMonitor(disconnectedMonitor(parsed.ok ? 'Disconnected. Connect to Moonraker before sending a print.' : parsed.message));
+    const target = printerTarget();
+    if (monitor.connection !== 'connected' || !target) {
+      setMonitor(disconnectedMonitor(target ? 'Disconnected. Connect to the printer before sending a print.' : 'Enter the printer host.', link.protocol));
       return;
     }
-    if (!api || !slice.gcode) {
-      setMonitor(disconnectedMonitor('Disconnected. Slice an FDM file before sending it.'));
+    if (!api) {
+      setMonitor(disconnectedMonitor('Disconnected. Printer commands run in the Electron window.', link.protocol));
+      return;
+    }
+    const resinSend = profile.kinematics === 'MSLA' && link.protocol === 'prusalink';
+    if (!resinSend && (profile.kinematics !== 'FDM' || !slice.gcode)) {
+      setMonitor(disconnectedMonitor('Disconnected. Slice an FDM file before sending it.', link.protocol));
+      return;
+    }
+    if (resinSend && !printMesh) {
+      setMonitor(disconnectedMonitor('Disconnected. Slice the resin mesh before sending it.', link.protocol));
       return;
     }
     setSending(true);
     try {
+      let filename = `${fileStem(label)}.gcode`;
+      let gcode = slice.gcode ?? '';
+      let bytes: Uint8Array | undefined;
+      if (resinSend && printMesh) {
+        const file = await resinSliceArchive({
+          mesh: printMesh,
+          profile,
+          bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
+          jobName: fileStem(label),
+        });
+        filename = `${fileStem(label)}.${file.extension}`;
+        gcode = '';
+        bytes = file.bytes;
+      } else if (link.protocol === 'bambu' && slice.gcode) {
+        bytes = new TextEncoder().encode(slice.gcode);
+      }
       const result = await api.printOnPrinter({
-        host: parsed.address.host,
-        port: parsed.address.port,
-        filename: `${fileStem(label)}.gcode`,
-        gcode: slice.gcode,
+        ...target,
+        filename,
+        gcode,
+        bytes,
       });
       if (!result.started || result.connection === 'disconnected') {
-        setMonitor(disconnectedMonitor(result.detail));
+        setMonitor(disconnectedMonitor(result.detail, link.protocol));
         return;
       }
       setWatching(true);
-      const next = await api.queryPrinter(parsed.address);
+      const next = await api.queryPrinter(target);
       setMonitor(next.connection === 'disconnected' ? next : { ...next, detail: result.detail });
     } catch {
-      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.', link.protocol));
     } finally {
       setSending(false);
     }
   }
 
   async function onControlPrint(action: 'pause' | 'resume'): Promise<void> {
-    const parsed = parsePrinterAddress(link.host, link.port);
-    if (monitor.connection !== 'connected' || !parsed.ok || !api) {
-      setMonitor(disconnectedMonitor(parsed.ok ? 'Disconnected.' : parsed.message));
+    const target = printerTarget();
+    if (monitor.connection !== 'connected' || !target || !api) {
+      setMonitor(disconnectedMonitor(target ? 'Disconnected.' : 'Enter the printer host.', link.protocol));
       return;
     }
     try {
-      const result = await api.controlPrint({ host: parsed.address.host, port: parsed.address.port, action });
+      const result = await api.controlPrint({ ...target, action });
       if (result.connection === 'disconnected') {
-        setMonitor(disconnectedMonitor(result.detail));
+        setMonitor(disconnectedMonitor(result.detail, link.protocol));
         return;
       }
-      const next = await api.queryPrinter(parsed.address);
+      const next = await api.queryPrinter(target);
       setMonitor(next.connection === 'disconnected' ? next : { ...next, activity: action === 'pause' ? 'paused' : 'printing', detail: result.detail });
     } catch {
-      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.'));
+      setMonitor(disconnectedMonitor('Disconnected. The printer did not answer.', link.protocol));
     }
   }
 
@@ -730,9 +805,17 @@ export function App() {
           link={link}
           onLink={(next) => {
             setLink(next);
-            if (next.host !== link.host || next.port !== link.port) {
+            if (
+              next.host !== link.host ||
+              next.port !== link.port ||
+              next.protocol !== link.protocol ||
+              next.apiKey !== link.apiKey ||
+              next.username !== link.username ||
+              next.serial !== link.serial
+            ) {
               setWatching(false);
-              setMonitor(disconnectedMonitor('Disconnected.'));
+              setMonitor(disconnectedMonitor('Disconnected.', next.protocol));
+              setCameraSnapshot(null);
             }
           }}
           monitor={monitor}
@@ -740,10 +823,24 @@ export function App() {
           onConnect={() => setWatching(true)}
           onDisconnect={() => {
             setWatching(false);
-            setMonitor(disconnectedMonitor('Disconnected.'));
+            setMonitor(disconnectedMonitor('Disconnected.', link.protocol));
+            setCameraSnapshot(null);
+            void api?.closePrinter();
           }}
-          canSend={profile.kinematics === 'FDM' && Boolean(slice.gcode)}
+          canSend={
+            link.protocol === 'sdcp'
+              ? false
+              : profile.kinematics === 'MSLA'
+                ? link.protocol === 'prusalink' && Boolean(printMesh)
+                : Boolean(slice.gcode)
+          }
           sending={sending}
+          cameraSnapshot={cameraSnapshot}
+          discovered={discovered}
+          onDiscover={() => {
+            if (!api?.discoverPrinters) return;
+            void api.discoverPrinters(link.protocol).then(setDiscovered).catch(() => setDiscovered([]));
+          }}
           onSend={() => void onSendPrint()}
           onPause={() => void onControlPrint('pause')}
           onResume={() => void onControlPrint('resume')}

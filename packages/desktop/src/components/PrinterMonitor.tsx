@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
+import { monitorLabel, parseCameraUrl, type PrinterMonitorState } from '../printer/moonraker';
 import {
-  monitorLabel,
-  parseCameraUrl,
-  type PrinterMonitorState,
-} from '../printer/moonraker';
+  defaultPort,
+  isPrinterProtocol,
+  printerProtocols,
+  protocolLabel,
+  type DiscoveredPrinter,
+  type PrinterProtocol,
+} from '../printer/types';
 import type { PrinterLink } from '../machine-state';
 
 function snapshotSrc(url: string, tick: number): string {
@@ -12,31 +16,55 @@ function snapshotSrc(url: string, tick: number): string {
   return parsed.toString();
 }
 
-function CameraView({ url }: { url: string }) {
-  const parsed = parseCameraUrl(url);
+function CameraView({ url, snapshot }: { url: string; snapshot: string | null }) {
+  const parsed = url.startsWith('data:image/') ? { ok: true as const, url, kind: 'snapshot' as const } : parseCameraUrl(url);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     setFailed(false);
     setTick(0);
-  }, [url]);
+  }, [url, snapshot]);
   useEffect(() => {
-    if (!parsed.ok || parsed.kind !== 'snapshot') return undefined;
+    if (snapshot || !parsed.ok || parsed.kind !== 'snapshot' || parsed.url.startsWith('data:')) return undefined;
     const timer = window.setInterval(() => setTick((current) => current + 1), 2_000);
     return () => window.clearInterval(timer);
-  }, [parsed.ok, parsed.ok ? parsed.kind : '', parsed.ok ? parsed.url : '']);
+  }, [parsed.ok, parsed.ok ? parsed.kind : '', parsed.ok ? parsed.url : '', snapshot]);
 
-  if (!parsed.ok) return <p className="break-words text-xs text-[#b3a89a]">No camera</p>;
+  const shown = snapshot ?? (parsed.ok ? (parsed.kind === 'snapshot' && !parsed.url.startsWith('data:') ? snapshotSrc(parsed.url, tick) : parsed.url) : '');
+  if (!shown) return <p className="break-words text-xs text-[#b3a89a]">No camera</p>;
   if (failed) return <p className="break-words text-xs text-[#e07a5f]">Camera offline</p>;
-  const src = parsed.kind === 'snapshot' ? snapshotSrc(parsed.url, tick) : parsed.url;
   return (
     <img
-      src={src}
+      src={shown}
       alt="Printer camera"
       className="h-24 w-full rounded border border-[#3a342c] object-cover"
       onError={() => setFailed(true)}
     />
   );
+}
+
+function protocolHelp(protocol: PrinterProtocol): string {
+  if (protocol === 'moonraker') {
+    return 'Klipper on the LAN, including stock Elegoo Neptune 4 and OrangeStorm on port 7125. Elegoo Link was not bundled: it is a C++ SDK, and a native addon is not practical in this Linux Electron tree. No cloud account.';
+  }
+  if (protocol === 'prusalink') {
+    return 'LAN HTTP with the printer login. Uploads a Prusa SL1 archive or FDM G-code and starts it. Username is often maker.';
+  }
+  if (protocol === 'octoprint') return 'LAN HTTP. The API key stays in the desktop process. Uploads G-code and starts it.';
+  if (protocol === 'bambu') {
+    return 'LAN MQTT through bambu-js. Status can be read with the access code. Print, pause, and resume need LAN Only Mode and Developer Mode. Without both, firmware since early 2025 ignores those commands. Bambu starts a sliced 3MF; NodeStudio FDM G-code can be uploaded and is not started.';
+  }
+  if (protocol === 'sdcp') {
+    return 'ChiTu resin boards. Discovery uses UDP 3000, status uses WebSocket 3030. An SL1 archive is for Prusa, not ChiTu, so resin is not uploaded.';
+  }
+  return 'LAN Mode on newer Anycubic FDM printers. The desktop process speaks the handshake and MQTT. Python is not bundled. Turn on LAN Mode. Kobra 2 and earlier do not use this handshake.';
+}
+
+function keyLabel(protocol: PrinterProtocol): string | null {
+  if (protocol === 'octoprint') return 'API key';
+  if (protocol === 'prusalink') return 'Password';
+  if (protocol === 'bambu') return 'Access code';
+  return null;
 }
 
 export function PrinterMonitor({
@@ -46,9 +74,12 @@ export function PrinterMonitor({
   resin,
   canSend,
   sending,
+  cameraSnapshot,
+  discovered,
   onLink,
   onConnect,
   onDisconnect,
+  onDiscover,
   onSend,
   onPause,
   onResume,
@@ -59,22 +90,47 @@ export function PrinterMonitor({
   resin: boolean;
   canSend: boolean;
   sending: boolean;
+  cameraSnapshot: string | null;
+  discovered: DiscoveredPrinter[];
   onLink: (link: PrinterLink) => void;
   onConnect: () => void;
   onDisconnect: () => void;
+  onDiscover: () => void;
   onSend: () => void;
   onPause: () => void;
   onResume: () => void;
 }) {
-  const camera = parseCameraUrl(link.cameraUrl);
-  const cameraMessage = link.cameraUrl.trim().length > 0 && !camera.ok ? camera.message : null;
+  const manual = parseCameraUrl(link.cameraUrl);
+  const cameraMessage = link.cameraUrl.trim().length > 0 && !manual.ok ? manual.message : null;
+  const cameraUrl = manual.ok ? manual.url : (monitor.cameraUrl ?? '');
+  const sendLabel = resin && link.protocol === 'prusalink' ? 'Send SL1' : 'Send print';
+  const showSend = link.protocol === 'prusalink' ? true : !resin && link.protocol !== 'sdcp';
 
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Moonraker</h3>
-        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">Klipper on the LAN. No cloud account.</p>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Printer connection</h3>
+        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{protocolHelp(link.protocol)}</p>
       </div>
+      <label className="block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Connection</span>
+        <select
+          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          aria-label="Printer connection"
+          value={link.protocol}
+          onChange={(event) => {
+            const protocol = event.target.value;
+            if (!isPrinterProtocol(protocol)) return;
+            onLink({ ...link, protocol, port: defaultPort(protocol) });
+          }}
+        >
+          {printerProtocols.map((protocol) => (
+            <option key={protocol} value={protocol}>
+              {protocolLabel(protocol)}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Host</span>
         <input
@@ -101,6 +157,62 @@ export function PrinterMonitor({
           }}
         />
       </label>
+      {link.protocol === 'prusalink' ? (
+        <label className="block">
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Username</span>
+          <input
+            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            aria-label="PrusaLink username"
+            placeholder="maker"
+            value={link.username}
+            onChange={(event) => onLink({ ...link, username: event.target.value })}
+          />
+        </label>
+      ) : null}
+      {link.protocol === 'bambu' ? (
+        <label className="block">
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Serial</span>
+          <input
+            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            aria-label="Bambu serial"
+            value={link.serial}
+            onChange={(event) => onLink({ ...link, serial: event.target.value })}
+          />
+        </label>
+      ) : null}
+      {keyLabel(link.protocol) ? (
+        <label className="block">
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{keyLabel(link.protocol)}</span>
+          <input
+            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            aria-label={keyLabel(link.protocol) ?? 'Printer key'}
+            type="password"
+            value={link.apiKey}
+            onChange={(event) => onLink({ ...link, apiKey: event.target.value })}
+          />
+        </label>
+      ) : null}
+      {link.protocol === 'sdcp' ? (
+        <div className="space-y-1">
+          <button
+            type="button"
+            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]"
+            onClick={onDiscover}
+          >
+            Discover
+          </button>
+          {discovered.map((printer) => (
+            <button
+              key={printer.mainboardId || printer.host}
+              type="button"
+              className="block w-full rounded border border-[#3a342c] px-2 py-1 text-left text-xs text-[#f4efe6]"
+              onClick={() => onLink({ ...link, host: printer.host, port: 3030 })}
+            >
+              {printer.name} · {printer.model || 'SDCP'} · {printer.host}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-2">
         <div>
           <p className="text-sm text-[#f4efe6]" data-printer-connection={monitor.connection} data-printer-activity={monitor.activity}>
@@ -132,7 +244,7 @@ export function PrinterMonitor({
             >
               Disconnect
             </button>
-            {resin ? null : (
+            {showSend ? (
               <button
                 type="button"
                 data-send-print
@@ -140,9 +252,9 @@ export function PrinterMonitor({
                 disabled={!canSend || monitor.connection !== 'connected' || sending}
                 onClick={onSend}
               >
-                {sending ? 'Sending…' : 'Send print'}
+                {sending ? 'Sending…' : sendLabel}
               </button>
-            )}
+            ) : null}
             {monitor.connection === 'connected' && monitor.activity === 'printing' ? (
               <button type="button" data-pause-print className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]" onClick={onPause}>
                 Pause
@@ -155,17 +267,26 @@ export function PrinterMonitor({
             ) : null}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-[#b3a89a]" data-print-note>
-            {resin
-              ? 'Resin stays on this computer. Moonraker receives FDM G-code.'
-              : monitor.connection === 'disconnected'
-                ? 'Connect before sending. A disconnected host does not start a print.'
-                : canSend
-                  ? 'Send print uploads this FDM G-code and starts it.'
-                  : 'Slice an FDM file, then send it.'}
+            {link.protocol === 'sdcp'
+              ? 'Status and camera only. A Prusa SL1 file is not sent to a ChiTu printer.'
+              : resin && link.protocol !== 'prusalink'
+                ? 'Resin stays on this computer unless the connection is PrusaLink.'
+                : monitor.connection === 'disconnected'
+                  ? 'Connect before sending. A disconnected host does not start a print.'
+                  : canSend
+                    ? resin
+                      ? 'Send SL1 uploads the Prusa archive and starts it.'
+                      : 'Send print uploads this FDM file and starts it when the printer accepts that file.'
+                    : resin
+                      ? 'Slice the resin mesh, then send the SL1 archive.'
+                      : 'Slice an FDM file, then send it.'}
           </p>
         </div>
-        <CameraView url={camera.ok ? camera.url : ''} />
+        <CameraView url={cameraUrl} snapshot={cameraSnapshot} />
       </div>
+      {monitor.cameraNote && !cameraSnapshot && !manual.ok ? (
+        <p className="text-xs leading-relaxed text-[#b3a89a]">{monitor.cameraNote}</p>
+      ) : null}
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Camera URL</span>
         <input
