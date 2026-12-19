@@ -24,6 +24,7 @@ export interface FeatureFloor {
  * Smallest feature the repair pass may clamp up to.
  * FDM uses nozzle wall thickness on every axis.
  * MSLA uses one XY pixel and the minimum layer height, not the nozzle.
+ * CNC uses the tool diameter. Laser uses a 0.1 mm mark. Neither reads the nozzle.
  */
 export function featureFloor(profile: PrinterProfile): FeatureFloor {
   if (profile.kinematics === 'MSLA') {
@@ -31,6 +32,15 @@ export function featureFloor(profile: PrinterProfile): FeatureFloor {
       minXyMm: roundMm(profile.xyResolutionMicrons / 1000),
       minZMm: roundMm(profile.minLayerHeightMm),
     };
+  }
+  if (profile.kinematics === 'CNC') {
+    return {
+      minXyMm: roundMm(profile.toolDiameterMm),
+      minZMm: roundMm(profile.stepdownMm),
+    };
+  }
+  if (profile.kinematics === 'LASER') {
+    return { minXyMm: 0.1, minZMm: 0.1 };
   }
   const wall = minimumWallThicknessMm(profile);
   return { minXyMm: wall, minZMm: wall };

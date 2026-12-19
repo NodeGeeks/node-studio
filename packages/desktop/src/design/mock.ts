@@ -33,7 +33,10 @@ export function mockNodeGraph(profile: PrinterProfile, prompt: string): NodeGrap
   const pins = suggestedPins(profile);
   const bed = profile.buildVolumeMm;
   const requested = requestedMm(prompt);
-  const designHeight = profile.kinematics === 'MSLA' ? Math.max(floor.minZMm, 2) : Math.max(floor.minZMm, 4);
+  const designHeight =
+    profile.kinematics === 'MSLA' || profile.kinematics === 'LASER'
+      ? Math.max(floor.minZMm, 2)
+      : Math.max(floor.minZMm, 4);
   let width = requested === null ? Math.min(bed.x * 0.55, 48) : Math.min(requested, 5_000);
   let depth = Math.min(bed.y * 0.55, 28);
   let height = Math.min(bed.z * 0.4, designHeight);
@@ -41,7 +44,12 @@ export function mockNodeGraph(profile: PrinterProfile, prompt: string): NodeGrap
   depth = roundMm(Math.max(depth, floor.minXyMm));
   height = roundMm(Math.max(height, floor.minZMm));
 
-  const baseHole = profile.kinematics === 'MSLA' ? Math.max(floor.minXyMm, 2) : Math.max(profile.nozzleDiameterMm, 2);
+  const baseHole =
+    profile.kinematics === 'MSLA' || profile.kinematics === 'LASER'
+      ? Math.max(floor.minXyMm, 2)
+      : profile.kinematics === 'CNC'
+        ? Math.max(profile.toolDiameterMm, 2)
+        : Math.max(profile.nozzleDiameterMm, 2);
   let holeRadius = roundMm(baseHole + profile.clearanceToleranceMm);
   const span = Math.min(width, depth);
   if (holeRadius * 2 >= span - 0.2) {
@@ -117,6 +125,12 @@ function chatText(profile: PrinterProfile): string {
   if (profile.kinematics === 'MSLA') {
     const pixel = roundMm(profile.xyResolutionMicrons / 1000);
     return `This is an MSLA part in a ${volume} vat on ${profile.name}. Resin detail follows the ${profile.xyResolutionMicrons} µm pixel pitch (${pixel} mm in XY) and layers from ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm. Material is ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. Material shrinkage is ${profile.materialShrinkagePercent}%. I can place a graph for this request on the bed.`;
+  }
+  if (profile.kinematics === 'CNC') {
+    return `This is a CNC mill job in a ${volume} work area on ${profile.name}. Features follow the ${profile.toolDiameterMm} mm tool. Stepdown is ${profile.stepdownMm} mm and feed is ${profile.millFeedMmMin} mm/min. There is no nozzle and no resin vat. I can place a graph for this request on the bed.`;
+  }
+  if (profile.kinematics === 'LASER') {
+    return `This is a laser ${profile.laserMode} job in a ${volume} work area on ${profile.name}. Power is S${profile.laserPowerS} and speed is ${profile.laserSpeedMmMin} mm/min. There is no nozzle and no resin vat. I can place a graph for this request on the bed.`;
   }
   const wall = roundMm(2 * profile.nozzleDiameterMm);
   return `This is an FDM part on a ${volume} bed (${profile.name}). Keep walls at least ${wall} mm, which is 2 × the ${profile.nozzleDiameterMm} mm nozzle. Layers run ${profile.minLayerHeightMm} to ${profile.maxLayerHeightMm} mm in ${profile.materialType}, with ${profile.clearanceToleranceMm} mm clearance. Material shrinkage is ${profile.materialShrinkagePercent}%. I can place a graph for this request on the bed.`;

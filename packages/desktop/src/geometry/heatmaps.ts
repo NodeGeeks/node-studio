@@ -194,6 +194,18 @@ export function heatmapLegend(mode: HeatmapMode, profile: PrinterProfile): Heatm
       detail: `Red is thinner than the resin floor (${floor.minXyMm} mm from ${profile.xyResolutionMicrons} µm, ${floor.minZMm} mm layers). Resin has no nozzle.`,
     };
   }
+  if (profile.kinematics === 'CNC') {
+    return {
+      title: 'Wall thickness',
+      detail: `Red is thinner than the ${profile.toolDiameterMm} mm mill tool. This mill has no nozzle.`,
+    };
+  }
+  if (profile.kinematics === 'LASER') {
+    return {
+      title: 'Wall thickness',
+      detail: `Red is thinner than the ${floor.minXyMm} mm laser floor. This laser has no nozzle.`,
+    };
+  }
   return {
     title: 'Wall thickness',
     detail: `Red is thinner than ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`,

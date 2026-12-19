@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { positiveLengthMm, resourceIdSchema } from './units.js';
 
-export const kinematicsSchema = z.enum(['FDM', 'MSLA']);
+export const kinematicsSchema = z.enum(['FDM', 'MSLA', 'CNC', 'LASER']);
+
+/** How a laser job uses the silhouette of the model on the bed. */
+export const laserModeSchema = z.enum(['engrave', 'cut']);
 
 export const buildVolumeMmSchema = z
   .object({
@@ -26,6 +29,15 @@ const burnInExposureTimeS = z.number().finite().min(0.1).max(120);
 const transitionLayerCount = z.number().int().min(0).max(200);
 const liftHeightMm = z.number().finite().min(0).max(50);
 const liftSpeedMmS = z.number().finite().min(0.1).max(50);
+const toolDiameterMm = z.number().finite().positive().min(0.1).max(50);
+const stepdownMm = z.number().finite().positive().min(0.05).max(20);
+const millFeedMmMin = z.number().finite().min(10).max(20_000);
+const millPlungeMmMin = z.number().finite().min(10).max(5_000);
+const millSafeZMm = z.number().finite().min(0.5).max(50);
+const millDepthMm = z.number().finite().positive().min(0.1).max(200);
+const laserPowerS = z.number().finite().min(0).max(1_000);
+const laserSpeedMmMin = z.number().finite().min(10).max(20_000);
+const laserPasses = z.number().int().min(1).max(20);
 
 /** How the layer mask softens pixel edges. Off is a hard black-and-white mask. */
 export const antiAliasingSchema = z.enum(['off', 'smooth', 'sharpen', 'contrast']);
@@ -69,7 +81,18 @@ export function defaultPrintSettings(): {
 }
 
 export type AntiAliasing = z.infer<typeof antiAliasingSchema>;
+export type LaserMode = z.infer<typeof laserModeSchema>;
 export type ResinLayerRole = 'burn-in' | 'transition' | 'normal';
+
+/** True for FDM and MSLA. CNC and laser are shop machines, not printers. */
+export function isPrinterKinematics(kinematics: Kinematics): boolean {
+  return kinematics === 'FDM' || kinematics === 'MSLA';
+}
+
+/** True for a CNC mill or a laser engraver. */
+export function isCamKinematics(kinematics: Kinematics): boolean {
+  return kinematics === 'CNC' || kinematics === 'LASER';
+}
 
 /** User-facing name for an anti-aliasing mode. */
 export function antiAliasingLabel(mode: AntiAliasing): string {
@@ -147,10 +170,22 @@ export function visiblePrintSettings(kinematics: Kinematics): {
       antiAliasing: true,
     };
   }
+  if (kinematics === 'FDM') {
+    return {
+      speed: true,
+      hotend: true,
+      bed: true,
+      exposure: false,
+      burnIn: false,
+      transition: false,
+      lift: false,
+      antiAliasing: false,
+    };
+  }
   return {
-    speed: true,
-    hotend: true,
-    bed: true,
+    speed: false,
+    hotend: false,
+    bed: false,
     exposure: false,
     burnIn: false,
     transition: false,
@@ -217,8 +252,9 @@ export function defaultAxisDrives(): AxisDrives {
 
 /**
  * Hardware envelope the design assistant and generator must respect.
- * `nozzleDiameterMm` is the FDM orifice. MSLA profiles still carry a positive
- * nominal value; pixel pitch lives in `xyResolutionMicrons`.
+ * `nozzleDiameterMm` is the FDM orifice. MSLA, CNC, and laser profiles still
+ * carry a positive nominal value; pixel pitch lives in `xyResolutionMicrons`.
+ * CNC and laser jobs do not read the nozzle or the resin pixel.
  * `axes` says which axes are belts and which are screws. It is filled with
  * {@link defaultAxisDrives} when an older profile omits it.
  * `materialShrinkagePercent` is 0 when an older profile omits it. Slice and
@@ -228,6 +264,9 @@ export function defaultAxisDrives(): AxisDrives {
  * `exposureTimeS` is the normal layer. Burn-in layers use
  * `burnInExposureTimeS`. Transition layers fade between those two.
  * Lift height and lift speed are for the resin time estimate.
+ * Mill fields (`toolDiameterMm`, `stepdownMm`, feed, plunge, safe Z, depth)
+ * and laser fields (`laserPowerS`, `laserSpeedMmMin`, `laserMode`, `laserPasses`)
+ * default when an older profile omits them. They are unused on FDM and MSLA.
  */
 export const printerProfileSchema = z
   .object({
@@ -253,6 +292,16 @@ export const printerProfileSchema = z
     liftHeightMm: liftHeightMm.default(6),
     liftSpeedMmS: liftSpeedMmS.default(2),
     antiAliasing: antiAliasingSchema.default('off'),
+    toolDiameterMm: toolDiameterMm.default(3.175),
+    stepdownMm: stepdownMm.default(1),
+    millFeedMmMin: millFeedMmMin.default(800),
+    millPlungeMmMin: millPlungeMmMin.default(200),
+    millSafeZMm: millSafeZMm.default(5),
+    millDepthMm: millDepthMm.default(6),
+    laserPowerS: laserPowerS.default(800),
+    laserSpeedMmMin: laserSpeedMmMin.default(1200),
+    laserMode: laserModeSchema.default('engrave'),
+    laserPasses: laserPasses.default(1),
   })
   .strict()
   .superRefine((profile, ctx) => {

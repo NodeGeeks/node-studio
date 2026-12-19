@@ -74,7 +74,10 @@ export async function sliceWithSidecar(stl: Uint8Array, profile: PrinterProfile)
     return {
       slicer: null,
       gcode: null,
-      hint: 'MSLA layer plan. Resin has no nozzle, so this does not call the FDM G-code slicer.',
+      hint:
+        profile.kinematics === 'MSLA'
+          ? 'MSLA layer plan. Resin has no nozzle, so this does not call the FDM G-code slicer.'
+          : 'This machine is not an FDM printer, so the FDM G-code slicer is not called.',
       error: null,
     };
   }

@@ -1,5 +1,11 @@
-import type { AntiAliasing, AxisMotion, Kinematics, PrinterProfile } from '@nodestudio/shared';
-import { antiAliasingLabel, printerProfileSchema, shrinkageCompensation, visiblePrintSettings } from '@nodestudio/shared';
+import type { AntiAliasing, AxisMotion, Kinematics, LaserMode, PrinterProfile } from '@nodestudio/shared';
+import {
+  antiAliasingLabel,
+  isCamKinematics,
+  printerProfileSchema,
+  shrinkageCompensation,
+  visiblePrintSettings,
+} from '@nodestudio/shared';
 import type { PrinterLink } from '../machine-state';
 import type { PrinterMonitorState } from '../printer/moonraker';
 import type { DiscoveredPrinter } from '../printer/types';
@@ -125,6 +131,9 @@ export function PrinterPanel({
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
   const resin = profile.kinematics === 'MSLA';
+  const mill = profile.kinematics === 'CNC';
+  const laser = profile.kinematics === 'LASER';
+  const shop = isCamKinematics(profile.kinematics);
   const shown = visiblePrintSettings(profile.kinematics);
 
   function commit(next: PrinterProfile): void {
@@ -146,7 +155,7 @@ export function PrinterPanel({
   return (
     <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4">
       <div>
-        <h2 className="text-sm font-semibold tracking-wide">Printer</h2>
+        <h2 className="text-sm font-semibold tracking-wide">{shop ? 'Machine' : 'Printer'}</h2>
         <p className="mt-1 text-xs text-[#b3a89a]" data-profile-id={profile.id}>
           {profile.name}
         </p>
@@ -155,7 +164,7 @@ export function PrinterPanel({
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Saved profiles</span>
         <select
           className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
-          aria-label="Printer profile"
+          aria-label="Machine profile"
           value={profile.id}
           onChange={(event) => onLibrary(selectProfile(library, event.target.value))}
         >
@@ -197,14 +206,22 @@ export function PrinterPanel({
         </button>
       </div>
       <div className="grid grid-cols-2 gap-1 rounded border border-[#3a342c] p-1" role="group" aria-label="Kinematics">
-        {(['FDM', 'MSLA'] as const).map((kinematics) => {
+        {(['FDM', 'MSLA', 'CNC', 'LASER'] as const).map((kinematics) => {
           const active = profile.kinematics === kinematics;
+          const tone =
+            kinematics === 'MSLA'
+              ? 'bg-[#1a333c] text-[#7ad7e2]'
+              : kinematics === 'CNC'
+                ? 'bg-[#243326] text-[#9ad48a]'
+                : kinematics === 'LASER'
+                  ? 'bg-[#332428] text-[#e39b8a]'
+                  : 'bg-[#3a2c18] text-[#e39b3a]';
           return (
             <button
               key={kinematics}
               type="button"
               aria-pressed={active}
-              className={`rounded px-2 py-1.5 text-sm ${active ? (kinematics === 'MSLA' ? 'bg-[#1a333c] text-[#7ad7e2]' : 'bg-[#3a2c18] text-[#e39b3a]') : 'text-[#b3a89a]'}`}
+              className={`rounded px-2 py-1.5 text-sm ${active ? tone : 'text-[#b3a89a]'}`}
               onClick={() => onLibrary(selectKinematics(library, kinematics))}
             >
               {kinematics}
@@ -293,7 +310,7 @@ export function PrinterPanel({
           value={profile.xyResolutionMicrons}
           onChange={(xyResolutionMicrons) => commit({ ...profile, xyResolutionMicrons })}
         />
-      ) : (
+      ) : shop ? null : (
         <Field
           label="Nozzle diameter"
           unit="mm"
@@ -304,6 +321,125 @@ export function PrinterPanel({
           onChange={(nozzleDiameterMm) => commit({ ...profile, nozzleDiameterMm })}
         />
       )}
+      {mill ? (
+        <div className="space-y-2" data-mill-settings>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Mill</h3>
+          <Field
+            label="Tool diameter"
+            unit="mm"
+            min={0.1}
+            max={50}
+            step={0.025}
+            value={profile.toolDiameterMm}
+            onChange={(toolDiameterMm) => commit({ ...profile, toolDiameterMm })}
+          />
+          <Field
+            label="Stepdown"
+            unit="mm"
+            min={0.05}
+            max={20}
+            step={0.05}
+            value={profile.stepdownMm}
+            onChange={(stepdownMm) => commit({ ...profile, stepdownMm })}
+          />
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Feed"
+              unit="mm/min"
+              min={10}
+              max={20000}
+              step={10}
+              value={profile.millFeedMmMin}
+              onChange={(millFeedMmMin) => commit({ ...profile, millFeedMmMin })}
+            />
+            <Field
+              label="Plunge"
+              unit="mm/min"
+              min={10}
+              max={5000}
+              step={10}
+              value={profile.millPlungeMmMin}
+              onChange={(millPlungeMmMin) => commit({ ...profile, millPlungeMmMin })}
+            />
+          </div>
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Safe Z"
+              unit="mm"
+              min={0.5}
+              max={50}
+              step={0.5}
+              value={profile.millSafeZMm}
+              onChange={(millSafeZMm) => commit({ ...profile, millSafeZMm })}
+            />
+            <Field
+              label="Cut depth"
+              unit="mm"
+              min={0.1}
+              max={200}
+              step={0.1}
+              value={profile.millDepthMm}
+              onChange={(millDepthMm) => commit({ ...profile, millDepthMm })}
+            />
+          </div>
+          <p className="text-xs leading-relaxed text-[#b3a89a]">
+            Work area is the X, Y, and Z fields above, in millimetres. The path is a 2.5D pocket and contour. Nozzle and resin settings stay off this mill.
+          </p>
+        </div>
+      ) : null}
+      {laser ? (
+        <div className="space-y-2" data-laser-settings>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Laser</h3>
+          <label className="block">
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Mode</span>
+            <select
+              className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+              aria-label="Laser mode"
+              value={profile.laserMode}
+              onChange={(event) => {
+                const laserMode = event.target.value as LaserMode;
+                if (laserMode === 'engrave' || laserMode === 'cut') commit({ ...profile, laserMode });
+              }}
+            >
+              <option value="engrave">Engrave</option>
+              <option value="cut">Cut</option>
+            </select>
+          </label>
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Power"
+              unit="S"
+              min={0}
+              max={1000}
+              step={10}
+              value={profile.laserPowerS}
+              onChange={(laserPowerS) => commit({ ...profile, laserPowerS })}
+            />
+            <Field
+              label="Speed"
+              unit="mm/min"
+              min={10}
+              max={20000}
+              step={10}
+              value={profile.laserSpeedMmMin}
+              onChange={(laserSpeedMmMin) => commit({ ...profile, laserSpeedMmMin })}
+            />
+          </div>
+          <Field
+            label="Passes"
+            unit="passes"
+            min={1}
+            max={20}
+            step={1}
+            value={profile.laserPasses}
+            onChange={(laserPasses) => commit({ ...profile, laserPasses })}
+          />
+          <p className="text-xs leading-relaxed text-[#b3a89a]">
+            Engrave uses M4 and the silhouette. Cut uses M3 and the outline. Power is the GRBL S value. Nozzle and resin settings stay off this laser.
+          </p>
+        </div>
+      ) : null}
+      {shop ? null : (
       <div className="space-y-2" data-print-settings={profile.kinematics}>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Print</h3>
         {shown.speed ? (
@@ -433,11 +569,18 @@ export function PrinterPanel({
             : 'Speed and heat are saved with this printer. Resin exposure stays on the MSLA profile.'}
         </p>
       </div>
+      )}
       <p className="text-xs leading-relaxed text-[#b3a89a]">
         {resin
           ? `Resin has no nozzle. In-plane features follow the ${profile.xyResolutionMicrons} µm pixel pitch (${floor.minXyMm} mm). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`
-          : `Wall floor is ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`}
+          : mill
+            ? `Mill floor is ${floor.minXyMm} mm, the ${profile.toolDiameterMm} mm tool. Work area ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Material ${profile.materialType}.`
+            : laser
+              ? `Laser floor is ${floor.minXyMm} mm. Work area ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Material ${profile.materialType}.`
+              : `Wall floor is ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`}
       </p>
+      {shop ? null : (
+        <>
       <Field
         label="Material shrinkage"
         unit="%"
@@ -452,8 +595,10 @@ export function PrinterPanel({
           ? `Slice and export grow the mesh by ${shrinkageCompensation(profile.materialShrinkagePercent).toFixed(3)}× so the printed size matches the design. Clearance stays ${profile.clearanceToleranceMm} mm.`
           : `No shrinkage compensation. Slice and export keep the design size. Clearance stays ${profile.clearanceToleranceMm} mm.`}
       </p>
+        </>
+      )}
       <div className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Slicer</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">{shop ? 'Toolpath' : 'Slicer'}</h3>
         <button
           type="button"
           data-slice
@@ -461,7 +606,7 @@ export function PrinterPanel({
           disabled={!canSlice || slicing}
           onClick={onSlice}
         >
-          {slicing ? 'Slicing…' : 'Slice'}
+          {slicing ? (shop ? 'Planning…' : 'Slicing…') : shop ? 'Generate path' : 'Slice'}
         </button>
         {sliceNote ? (
           <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
@@ -471,11 +616,20 @@ export function PrinterPanel({
           <p className="text-xs leading-relaxed text-[#b3a89a]">
             {resin
               ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
-              : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
+              : mill
+                ? 'Generate a 2.5D mill path from the model on the bed. Export G-code writes a GRBL file on this computer. NodeStudio does not send mill jobs over the network.'
+                : laser
+                  ? 'Generate an engrave or cut path from the model on the bed. Export G-code writes a GRBL laser file on this computer. NodeStudio does not send laser jobs over the network.'
+                  : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
           </p>
         )}
       </div>
       {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
+      {shop ? (
+        <p className="text-xs leading-relaxed text-[#b3a89a]" data-shop-export>
+          Export the G-code file and run it on the {mill ? 'mill' : 'laser'}. A LAN send is not added: GRBL machines here are not a clear local printer protocol.
+        </p>
+      ) : (
       <PrinterMonitor
         link={link}
         monitor={monitor}
@@ -493,6 +647,7 @@ export function PrinterPanel({
         onPause={onPause}
         onResume={onResume}
       />
+      )}
     </aside>
   );
 }

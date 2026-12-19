@@ -44,8 +44,9 @@ import {
 } from './plate/plate';
 import { sampleStlCatalog } from './plate/sample-files';
 import type { SampleKind } from './plate/samples';
-import type { PrinterProfile } from '@nodestudio/shared';
+import { isCamKinematics, type PrinterProfile } from '@nodestudio/shared';
 import { motionSummary } from './slicer/axis-motion';
+import { planCamJob } from './slicer/cam';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
 import { resinSliceArchive, resinSliceToText, resinTimeNote, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
 import { planSlices, type SlicePlan } from './slicer/slice-plan';
@@ -154,10 +155,11 @@ export function App() {
     }
     return mergeMeshes(parts);
   }, [meshes, plate.models]);
-  const printMesh = useMemo(
-    () => (mesh ? compensateShrinkage(mesh, profile.materialShrinkagePercent) : null),
-    [mesh, profile.materialShrinkagePercent],
-  );
+  const printMesh = useMemo(() => {
+    if (!mesh) return null;
+    if (isCamKinematics(profile.kinematics)) return mesh;
+    return compensateShrinkage(mesh, profile.materialShrinkagePercent);
+  }, [mesh, profile.kinematics, profile.materialShrinkagePercent]);
   const meshToken = mesh
     ? `${mesh.triangleCount}:${mesh.bounds.min.x}:${mesh.bounds.min.y}:${mesh.bounds.max.x}:${mesh.bounds.max.y}:${mesh.bounds.max.z}`
     : 'none';
@@ -505,11 +507,24 @@ export function App() {
   }
 
   function withShrinkageNote(note: string): string {
+    if (isCamKinematics(profile.kinematics)) return note;
     return [note, shrinkageSliceNote(profile.materialShrinkagePercent)].filter((item) => item.length > 0).join(' ');
   }
 
   async function onSlice(): Promise<void> {
     if (!printMesh) return;
+    if (isCamKinematics(profile.kinematics)) {
+      const job = planCamJob(printMesh, profile);
+      setSlice({
+        plan: job.plan,
+        gcode: job.gcode,
+        busy: false,
+        error: job.gcode.length === 0 ? job.plan.note : null,
+        through: Math.max(0, job.plan.layers.length - 1),
+        resinLayers: null,
+      });
+      return;
+    }
     if (profile.kinematics === 'MSLA') {
       setSlice((current) => ({ ...current, busy: true, error: null }));
       await new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -575,6 +590,7 @@ export function App() {
   }
 
   async function onSendPrint(): Promise<void> {
+    if (isCamKinematics(profile.kinematics)) return;
     const target = printerTarget();
     if (monitor.connection !== 'connected' || !target) {
       setMonitor(disconnectedMonitor(target ? 'Disconnected. Connect to the printer before sending a print.' : 'Enter the printer host.', link.protocol));
@@ -710,7 +726,16 @@ export function App() {
       <header className="flex flex-wrap items-center gap-2 border-b border-[#3a342c] bg-[#1c1915] px-4 py-2">
         <div
           className="h-3 w-3 rounded-sm"
-          style={{ background: profile.kinematics === 'MSLA' ? '#7ad7e2' : '#e39b3a' }}
+          style={{
+            background:
+              profile.kinematics === 'MSLA'
+                ? '#7ad7e2'
+                : profile.kinematics === 'CNC'
+                  ? '#9ad48a'
+                  : profile.kinematics === 'LASER'
+                    ? '#e39b8a'
+                    : '#e39b3a',
+          }}
         />
         <div className="min-w-0">
           <p className="text-sm font-semibold tracking-wide">NodeStudio</p>
@@ -828,11 +853,13 @@ export function App() {
             void api?.closePrinter();
           }}
           canSend={
-            link.protocol === 'sdcp'
+            isCamKinematics(profile.kinematics)
               ? false
-              : profile.kinematics === 'MSLA'
-                ? link.protocol === 'prusalink' && Boolean(printMesh)
-                : Boolean(slice.gcode)
+              : link.protocol === 'sdcp'
+                ? false
+                : profile.kinematics === 'MSLA'
+                  ? link.protocol === 'prusalink' && Boolean(printMesh)
+                  : Boolean(slice.gcode)
           }
           sending={sending}
           cameraSnapshot={cameraSnapshot}

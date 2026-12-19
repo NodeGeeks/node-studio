@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { nodeGraphSchema, printerProfileSchema, type PrinterProfile } from '@nodestudio/shared';
 import { bedNotices, featureFloor, featureNotices, suggestedPins } from './process-rules.js';
-import { defaultFdmProfile, defaultMslaProfile } from '../profiles.js';
+import { defaultCncProfile, defaultFdmProfile, defaultLaserProfile, defaultMslaProfile } from '../profiles.js';
 
 const thinGraph = nodeGraphSchema.parse({
   nodes: [
@@ -67,5 +67,35 @@ describe('process rules', () => {
     assert.ok(pins.pinDiameterMm < resin.nozzleDiameterMm);
     assert.ok(pins.pinDiameterMm < 2 * resin.nozzleDiameterMm);
     assert.ok(pins.pinDiameterMm < Math.min(resin.buildVolumeMm.x, resin.buildVolumeMm.y, resin.buildVolumeMm.z));
+  });
+
+  it('does not apply nozzle or resin rules to a mill or a laser', () => {
+    assert.deepEqual(featureFloor(defaultCncProfile), { minXyMm: 3.175, minZMm: 1 });
+    assert.deepEqual(featureFloor(defaultLaserProfile), { minXyMm: 0.1, minZMm: 0.1 });
+    const millNotice = featureNotices(thinGraph, defaultCncProfile)[0]?.message ?? '';
+    const hairline = nodeGraphSchema.parse({
+      nodes: [
+        {
+          id: 'hair',
+          type: 'BasePrimitive',
+          name: 'Hair',
+          primitive: { kind: 'box', widthMm: 0.05, depthMm: 10, heightMm: 0.05 },
+        },
+      ],
+      edges: [],
+    });
+    const laserNotice = featureNotices(hairline, defaultLaserProfile)[0]?.message ?? '';
+    assert.match(millNotice, /mill floor/);
+    assert.match(laserNotice, /laser floor/);
+    assert.equal(featureNotices(thinGraph, defaultLaserProfile).length, 0);
+    assert.doesNotMatch(millNotice, /nozzle/);
+    assert.doesNotMatch(laserNotice, /nozzle/);
+    assert.doesNotMatch(millNotice, /MSLA/);
+    const wide = {
+      min: { x: -160, y: -10, z: 0 },
+      max: { x: 160, y: 10, z: 10 },
+    };
+    assert.match(bedNotices(wide, defaultCncProfile)[0]?.message ?? '', /CNC work area/);
+    assert.equal(bedNotices(wide, defaultLaserProfile).length, 0);
   });
 });
