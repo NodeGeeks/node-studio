@@ -6,7 +6,7 @@
     <title>NodeStudio tutorial</title>
     <meta
       name="description"
-      content="Install NodeStudio, use local bypass, set a printer profile, add models, slice, export, connect a printer, and open the camera."
+      content="Install NodeStudio, use local bypass, set a machine profile, add models, slice, generate a mill or laser path, export GRBL, connect a printer, and open the camera."
     />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -27,7 +27,7 @@
     <main id="main">
       <section class="hero">
         <p class="kicker">Tutorial</p>
-        <h1>From a fresh clone to a sliced plate.</h1>
+        <h1>From a fresh clone to a sliced plate or a GRBL file.</h1>
         <p class="lede">
           These steps follow the desktop app on <code>main</code>. You do not
           need an AWS deploy. The window title is NodeStudio. The assistant is
@@ -82,13 +82,17 @@ npm run dev</code></pre>
         </li>
 
         <li>
-          <h3>Set a printer profile</h3>
+          <h3>Pick a machine</h3>
           <p>
-            The left panel is Printer. Saved profiles starts with Default FDM,
-            Default MSLA, and Tall gantry.
+            The left panel is Printer on FDM and MSLA, and Machine on CNC and
+            LASER. Saved profiles starts with Default FDM, Tall gantry,
+            Default MSLA, Default CNC mill, and Default laser. Click FDM,
+            MSLA, CNC, or LASER, or pick a saved profile.
           </p>
           <p><strong>FDM.</strong> Click FDM. The default bed is 220 × 220 × 250 mm. Nozzle diameter is shown. Print speed, hotend, and bed heat are the FDM print settings. Wall notes use 2 × the nozzle.</p>
           <p><strong>MSLA.</strong> Click MSLA. The default vat is 150 × 80 × 175 mm. XY resolution is shown in microns. The nozzle field is hidden. Burn-in, transition, normal exposure, lift, and anti-aliasing are the resin print settings.</p>
+          <p><strong>CNC.</strong> Click CNC. The default mill work area is 300 × 180 × 45 mm. Tool diameter is 3.175 mm. Stepdown, feed, plunge, safe Z, and cut depth are the mill settings. The nozzle field is hidden. The path is a 2.5D pocket and contour.</p>
+          <p><strong>LASER.</strong> Click LASER. The default laser work area is 400 × 400 × 40 mm. Mode is Engrave or Cut. Power is the GRBL S value. Speed and passes sit with that mode. The nozzle field is hidden. Engrave uses M4 and the silhouette. Cut uses M3 and the outline.</p>
           <p>
             Change X, Y, and Z to rescale the bed. Each axis motion is Belt,
             Lead screw, or Ball screw. A screw axis shows pitch in mm/rev. A
@@ -100,9 +104,10 @@ npm run dev</code></pre>
             Saved profiles when you want that machine.
           </p>
           <p>
-            Material shrinkage is a percent. Leave it at 0 to keep the design
-            size. Raise it when the printed part shrinks. Slice and export
-            then grow the mesh. Clearance stays a separate millimetre value.
+            Material shrinkage is a percent on FDM and MSLA. Leave it at 0 to
+            keep the design size. Raise it when the printed part shrinks.
+            Slice and export then grow the mesh. Clearance stays a separate
+            millimetre value. Mill and laser jobs leave shrinkage off.
           </p>
           <p>
             Save as new copies the active profile. Delete removes a saved
@@ -126,7 +131,7 @@ npm run dev</code></pre>
             Click a model to select it. Drag to move it. Use Duplicate,
             Rotate 90°, and Scale on the selection bar, or right-click the
             model for Duplicate, Rotate 90°, and Delete. Moves stay inside
-            the active build volume.
+            the active build volume or work area.
           </p>
           <p>
             To ask Meshy, type a part description and click Generate Model on
@@ -141,9 +146,10 @@ npm run dev</code></pre>
         </li>
 
         <li>
-          <h3>Slice</h3>
+          <h3>Slice, or generate a path</h3>
           <p>
-            Click Slice in the left panel. Wait until Slicing… finishes.
+            On FDM or MSLA, click Slice in the left panel. Wait until
+            Slicing… finishes.
           </p>
           <p>
             On FDM, OrcaSlicer or PrusaSlicer runs when it is on PATH.
@@ -159,9 +165,16 @@ npm run dev</code></pre>
             transition, or normal, and that layer’s exposure.
           </p>
           <p>
+            On CNC or LASER, click Generate path. Wait until Planning…
+            finishes. The mill path is a 2.5D pocket and contour. The laser
+            path follows Engrave or Cut. The path draws on the bed. Drag the
+            pass slider to move through mill depths or laser passes.
+          </p>
+          <p>
             Overhang and Wall thickness recolor the mesh. Turn a toggle on
             again to clear it. On MSLA, wall thickness uses the XY pixel and
-            the resin layer height.
+            the resin layer height. On CNC, the mill floor is the tool
+            diameter. On LASER, the laser floor is 0.1 mm.
           </p>
         </li>
 
@@ -182,14 +195,24 @@ npm run dev</code></pre>
             Prusa SL1 reads a <code>.sl1</code> file. Original Prusa SL1S
             SPEED reads a <code>.sl1s</code> file.
           </p>
+          <p>
+            On CNC, Generate path first, then Export G-code. The file is GRBL
+            millimetres. Z0 is the top of the work. Run that file on the
+            mill.
+          </p>
+          <p>
+            On LASER, Generate path first, then Export G-code. The file is
+            GRBL laser mode. Power is the S value. Engrave writes M4. Cut
+            writes M3. Run that file on the laser.
+          </p>
         </li>
 
         <li>
           <h3>Connect a printer</h3>
           <p>
-            In Printer connection, pick the protocol that matches the
-            machine. Enter Host. Port fills in for that protocol. Moonraker
-            is usually 7125.
+            On FDM or MSLA, Printer connection picks the protocol that
+            matches the machine. Enter Host. Port fills in for that protocol.
+            Moonraker is usually 7125.
           </p>
           <p>
             OctoPrint needs the API key. PrusaLink needs the username and
@@ -215,6 +238,11 @@ npm run dev</code></pre>
             sent to a ChiTu printer.
           </p>
           <p>
+            On CNC or LASER the connection panel stays off. Export the GRBL
+            file and run it on the mill or the laser. NodeStudio does not
+            send mill or laser jobs over the network.
+          </p>
+          <p>
             Pause and Resume appear while a job is printing or paused, when
             that protocol supports them. Disconnect closes the watch.
           </p>
@@ -223,8 +251,9 @@ npm run dev</code></pre>
         <li>
           <h3>Camera</h3>
           <p>
-            Camera URL takes an MJPEG stream or a snapshot. The picture sits
-            beside the connection status. OctoPrint’s usual stream is
+            On FDM or MSLA, Camera URL takes an MJPEG stream or a snapshot.
+            The picture sits beside the connection status. OctoPrint’s usual
+            stream is
             <code>http://&lt;host&gt;/webcam/?action=stream</code>.
           </p>
           <p>
@@ -242,10 +271,11 @@ npm run dev</code></pre>
         <h2>You are done when</h2>
         <ul>
           <li>The header says Local bypass, unless you later add AWS config yourself.</li>
-          <li>The bed matches the FDM, MSLA, or tall gantry profile you picked.</li>
+          <li>The bed matches the FDM, MSLA, CNC, laser, or tall gantry profile you picked.</li>
           <li>A sample or your STL is on the plate.</li>
-          <li>Slice has drawn layers, and export wrote a file.</li>
-          <li>Connect reports the printer, and the camera view is either a picture or a clear offline note.</li>
+          <li>Slice has drawn layers, or Generate path has drawn a mill or laser path, and export wrote a file.</li>
+          <li>On FDM or MSLA, Connect reports the printer, and the camera view is either a picture or a clear offline note.</li>
+          <li>On CNC or LASER, Export G-code wrote a GRBL file for that machine.</li>
         </ul>
         <div class="actions">
           <a class="button" href="index.html">Back to the showcase</a>

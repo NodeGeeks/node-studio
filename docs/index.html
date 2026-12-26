@@ -6,7 +6,7 @@
     <title>NodeStudio</title>
     <meta
       name="description"
-      content="NodeStudio is a desktop app for FDM and resin printing: a print bed, a node graph, Meshy, slicing, and local printer connections."
+      content="NodeStudio is a desktop app for FDM and resin printing, CNC milling, and laser work: a bed, a node graph, Meshy, slicing, mill and laser paths, and local printer connections."
     />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -27,12 +27,12 @@
     <main id="main">
       <section class="hero">
         <p class="kicker">Desktop app</p>
-        <h1>Design on a print bed, then slice for FDM or resin.</h1>
+        <h1>Design on a bed, then slice, mill, or cut.</h1>
         <p class="lede">
           NodeStudio is an Electron desktop app. The window title is NodeStudio.
-          You place models on a bed that matches the active printer, edit a node
-          graph, talk to Meshy, slice, and send a job to a printer on the local
-          network.
+          You place models on a bed that matches the active machine, edit a node
+          graph, talk to Meshy, slice for FDM or resin, generate a mill or laser
+          path, and send a printer job on the local network.
         </p>
         <div class="actions">
           <a class="button solid" href="tutorial.html">Start the tutorial</a>
@@ -56,7 +56,7 @@
       <section>
         <h2>What the app is</h2>
         <p>
-          NodeStudio keeps the printer profile, the plate, and the node graph in
+          NodeStudio keeps the machine profile, the plate, and the node graph in
           one window. Save and Open write a <code>.nodestudio</code> file on
           this computer. With no AWS config, projects stay on this disk. Chat
           and Generate Model on Plate stay on this computer as well.
@@ -64,11 +64,12 @@
         <div class="grid">
           <article class="card">
             <p class="kicker">Bed</p>
-            <h3>Print bed</h3>
+            <h3>Print bed and work area</h3>
             <p>
-              The 3D view is a print bed. The grid and the volume cage match
-              the active build volume. Click a model to select it. Drag to
-              move. Duplicate, rotate 90°, and scale stay inside that volume.
+              The 3D view is a bed. The grid and the volume cage match the
+              active build volume or mill and laser work area. Click a model to
+              select it. Drag to move. Duplicate, rotate 90°, and scale stay
+              inside that volume.
             </p>
           </article>
           <article class="card">
@@ -93,7 +94,13 @@
       </section>
 
       <section>
-        <h2>FDM and resin</h2>
+        <h2>FDM, resin, mill, and laser</h2>
+        <p>
+          The left panel picks FDM, MSLA, CNC, or LASER. Saved profiles include
+          Default FDM, Default MSLA, Tall gantry, Default CNC mill, and Default
+          laser. Switching kinematics restores that machine and rescales the
+          bed.
+        </p>
         <div class="split">
           <article class="card">
             <p class="kicker fdm">FDM</p>
@@ -115,6 +122,27 @@
               layers and exposure, transition layers, normal exposure, lift
               height, lift speed, and anti-aliasing. Slice writes layer images.
               Export SL1 writes a Prusa SL1 archive.
+            </p>
+          </article>
+          <article class="card">
+            <p class="kicker cnc">CNC</p>
+            <h3>Mill</h3>
+            <p>
+              The default mill work area is 300 × 180 × 45 mm with a 3.175 mm
+              tool. Tool diameter, stepdown, feed, plunge, safe Z, and cut
+              depth stay with the mill profile. Generate path builds a 2.5D
+              pocket and contour from the model on the plate. Export G-code
+              writes a GRBL mill file on this computer.
+            </p>
+          </article>
+          <article class="card">
+            <p class="kicker laser">LASER</p>
+            <h3>Engrave or cut</h3>
+            <p>
+              The default laser work area is 400 × 400 × 40 mm. Mode is
+              Engrave or Cut. Power is the GRBL S value, with speed and pass
+              count. Engrave uses M4 and the silhouette. Cut uses M3 and the
+              outline. Export G-code writes a GRBL laser file on this computer.
             </p>
           </article>
         </div>
@@ -166,12 +194,47 @@
       </section>
 
       <section>
+        <h2>Mill and laser paths</h2>
+        <p>
+          On CNC or LASER the left panel is Machine. Slice becomes Generate
+          path. The mill path is a 2.5D pocket and contour. The laser path is
+          an engrave hatch or a cut outline. The path draws on the bed. A pass
+          slider walks the mill depths or the laser passes. Export G-code
+          writes the GRBL file. NodeStudio does not send mill or laser jobs
+          over the network. Run the file on the mill or the laser.
+        </p>
+        <div class="split">
+          <figure>
+            <img
+              class="shot"
+              src="images/cnc-toolpath.png"
+              alt="NodeStudio CNC mill after Generate path, with a 2.5D toolpath on the 300 by 180 by 45 millimetre work area."
+              width="1920"
+              height="1200"
+            />
+            <figcaption class="caption">CNC after Generate path: pocket and contour on the mill work area.</figcaption>
+          </figure>
+          <figure>
+            <img
+              class="shot"
+              src="images/laser-cut.png"
+              alt="NodeStudio laser in Cut mode after Generate path, with the outline on the 400 by 400 millimetre work area."
+              width="1920"
+              height="1200"
+            />
+            <figcaption class="caption">Laser after Generate path in Cut mode: outline on the laser work area.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section>
         <h2>Custom machines</h2>
         <p>
-          Saved profiles include the default FDM bed, the default MSLA vat, and
-          a tall gantry. Each axis is a belt, a lead screw, or a ball screw.
-          Screw axes store pitch in millimetres per revolution. A linear
-          bearing guides the carriage. Pitch is the screw.
+          Saved profiles include the default FDM bed, the default MSLA vat, a
+          tall gantry, the default CNC mill, and the default laser. Each axis
+          is a belt, a lead screw, or a ball screw. Screw axes store pitch in
+          millimetres per revolution. A linear bearing guides the carriage.
+          Pitch is the screw. Save as new copies the active profile.
         </p>
         <div class="card">
           <p class="kicker fdm">Tall gantry</p>
@@ -185,10 +248,11 @@
           </p>
         </div>
         <p>
-          Material shrinkage is a percent on both FDM and MSLA. At 0 the mesh
-          is unchanged. Above 0, slice and export grow every axis so the
-          printed part matches the design. Clearance stays its own millimetre
-          offset.
+          Material shrinkage is a percent on FDM and MSLA. At 0 the mesh is
+          unchanged. Above 0, slice and export grow every axis so the printed
+          part matches the design. Clearance stays its own millimetre offset.
+          Mill and laser jobs leave shrinkage, nozzle walls, and resin pixel
+          rules off.
         </p>
       </section>
 
@@ -200,6 +264,8 @@
           the printer reports it, or Disconnected when the printer does not
           answer. A camera URL, MJPEG or a snapshot, sits beside that status.
           An offline printer or camera does not block the rest of the window.
+          Mill and laser profiles hide this connection panel. Those jobs stay
+          as a GRBL file on this computer.
         </p>
         <table>
           <thead>
@@ -257,8 +323,9 @@
       <section>
         <h2>Next</h2>
         <p>
-          The tutorial walks through install, local bypass, a printer profile,
-          adding models, slice, export, a printer connection, and the camera.
+          The tutorial walks through install, local bypass, a machine profile,
+          adding models, slice, mill and laser paths, export, a printer
+          connection, and the camera.
         </p>
         <div class="actions">
           <a class="button solid" href="tutorial.html">Open the tutorial</a>

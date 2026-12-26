@@ -208,6 +208,14 @@ ol.steps p {
   color: var(--msla);
 }
 
+.kicker.cnc {
+  color: #9ad48a;
+}
+
+.kicker.laser {
+  color: #e39b8a;
+}
+
 .split {
   display: grid;
   grid-template-columns: 1fr 1fr;
