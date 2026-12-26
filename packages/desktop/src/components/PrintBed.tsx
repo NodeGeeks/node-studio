@@ -87,20 +87,26 @@ export function PrintBed({ volume, kinematics }: { volume: BuildVolumeMm; kinema
   );
   const cage = useMemo(() => cageLines(volume.x, volume.y, volume.z), [volume.x, volume.y, volume.z]);
   const resin = kinematics === 'MSLA';
+  const mill = kinematics === 'CNC';
+  const laser = kinematics === 'LASER';
+  const plate = resin ? '#1a333c' : mill ? '#2a3328' : laser ? '#33282a' : '#3a342c';
+  const minorColor = resin ? '#2c4d58' : mill ? '#3d5340' : laser ? '#5a3d42' : '#4a4338';
+  const majorColor = resin ? '#3f8b9a' : mill ? '#7aa36a' : laser ? '#d47a6a' : '#8a7350';
+  const cageColor = resin ? '#6ec8d4' : mill ? '#9ad48a' : laser ? '#e39b8a' : '#c4a36a';
 
   return (
     <group>
       <mesh position={[0, -0.6, 0]} raycast={() => null}>
         <boxGeometry args={[volume.x, 1.2, volume.y]} />
         <meshStandardMaterial
-          color={resin ? '#1a333c' : '#3a342c'}
+          color={plate}
           roughness={0.92}
           metalness={0.04}
         />
       </mesh>
-      <LineSet positions={minor} color={resin ? '#2c4d58' : '#4a4338'} />
-      <LineSet positions={major} color={resin ? '#3f8b9a' : '#8a7350'} />
-      <LineSet positions={cage} color={resin ? '#6ec8d4' : '#c4a36a'} />
+      <LineSet positions={minor} color={minorColor} />
+      <LineSet positions={major} color={majorColor} />
+      <LineSet positions={cage} color={cageColor} />
       <axesHelper args={[Math.min(36, volume.x * 0.16)]} position={[-volume.x / 2, 0.08, volume.y / 2]} />
     </group>
   );

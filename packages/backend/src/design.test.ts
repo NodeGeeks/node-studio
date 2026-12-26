@@ -199,6 +199,35 @@ describe('system prompt', () => {
     assert.doesNotMatch(prompt, /2 x nozzle diameter/);
     assert.doesNotMatch(prompt, /Minimum wall thickness/);
   });
+
+  it('does not apply nozzle or resin rules to a CNC mill or a laser', () => {
+    const mill = printerProfileSchema.parse({
+      ...ender,
+      id: 'shop-mill',
+      name: 'Shop mill',
+      kinematics: 'CNC',
+      buildVolumeMm: { x: 300, y: 180, z: 45 },
+      toolDiameterMm: 3.175,
+    });
+    const laser = printerProfileSchema.parse({
+      ...ender,
+      id: 'shop-laser',
+      name: 'Shop laser',
+      kinematics: 'LASER',
+      buildVolumeMm: { x: 400, y: 400, z: 40 },
+      laserMode: 'cut',
+    });
+    const millPrompt = buildSystemPrompt(mill);
+    const laserPrompt = buildSystemPrompt(laser);
+    assert.match(millPrompt, /This is a CNC mill/);
+    assert.match(millPrompt, /3.175 mm tool diameter/);
+    assert.match(laserPrompt, /This is a laser engraver/);
+    assert.match(laserPrompt, /Laser mode is cut/);
+    assert.doesNotMatch(millPrompt, /2 x nozzle diameter/);
+    assert.doesNotMatch(laserPrompt, /2 x nozzle diameter/);
+    assert.doesNotMatch(millPrompt, /one pixel/);
+    assert.doesNotMatch(laserPrompt, /resin vat/);
+  });
 });
 
 describe('POST /v1/design/chat', () => {

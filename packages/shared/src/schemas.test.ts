@@ -12,6 +12,8 @@ import {
   nodeGraphSchema,
   printerProfileSchema,
   antiAliasingLabel,
+  isCamKinematics,
+  isPrinterKinematics,
   resinLayerExposureS,
   resinLayerRole,
   shrinkageCompensation,
@@ -150,6 +152,60 @@ describe('printerProfileSchema', () => {
     assert.equal(profile.antiAliasing, 'off');
     assert.equal(profile.materialShrinkagePercent, 0);
     assert.equal(profile.clearanceToleranceMm, 0.2);
+    assert.equal(profile.toolDiameterMm, 3.175);
+    assert.equal(profile.stepdownMm, 1);
+    assert.equal(profile.millFeedMmMin, 800);
+    assert.equal(profile.laserPowerS, 800);
+    assert.equal(profile.laserMode, 'engrave');
+    assert.equal(profile.laserPasses, 1);
+  });
+
+  it('accepts CNC mill and laser profiles without treating them as printers', () => {
+    const mill = printerProfileSchema.parse({
+      ...fdmProfile,
+      id: 'shop-mill',
+      name: 'Shop mill',
+      kinematics: 'CNC',
+      buildVolumeMm: { x: 300, y: 180, z: 45 },
+      toolDiameterMm: 3.175,
+      stepdownMm: 1.5,
+      millFeedMmMin: 900,
+    });
+    const laser = printerProfileSchema.parse({
+      ...fdmProfile,
+      id: 'shop-laser',
+      name: 'Shop laser',
+      kinematics: 'LASER',
+      buildVolumeMm: { x: 400, y: 400, z: 40 },
+      laserPowerS: 700,
+      laserSpeedMmMin: 1500,
+      laserMode: 'cut',
+      laserPasses: 2,
+    });
+    assert.equal(mill.kinematics, 'CNC');
+    assert.equal(mill.toolDiameterMm, 3.175);
+    assert.equal(mill.stepdownMm, 1.5);
+    assert.equal(laser.kinematics, 'LASER');
+    assert.equal(laser.laserMode, 'cut');
+    assert.equal(laser.laserPasses, 2);
+    assert.equal(isPrinterKinematics('FDM'), true);
+    assert.equal(isPrinterKinematics('MSLA'), true);
+    assert.equal(isCamKinematics('CNC'), true);
+    assert.equal(isCamKinematics('LASER'), true);
+    assert.equal(isPrinterKinematics('CNC'), false);
+    assert.deepEqual(visiblePrintSettings('CNC'), {
+      speed: false,
+      hotend: false,
+      bed: false,
+      exposure: false,
+      burnIn: false,
+      transition: false,
+      lift: false,
+      antiAliasing: false,
+    });
+    assert.deepEqual(visiblePrintSettings('LASER'), visiblePrintSettings('CNC'));
+    assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, laserMode: 'score' }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, toolDiameterMm: 0 }).success, false);
   });
 
   it('accepts material shrinkage on FDM and MSLA without changing clearance', () => {

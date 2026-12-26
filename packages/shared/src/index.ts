@@ -17,7 +17,10 @@ export {
   buildVolumeMmSchema,
   defaultAxisDrives,
   defaultPrintSettings,
+  isCamKinematics,
+  isPrinterKinematics,
   kinematicsSchema,
+  laserModeSchema,
   printerProfileSchema,
   resinLayerExposureS,
   resinLayerRole,
@@ -32,6 +35,7 @@ export type {
   AxisMotion,
   BuildVolumeMm,
   Kinematics,
+  LaserMode,
   PrinterProfile,
   ResinLayerRole,
 } from './printer-profile.js';

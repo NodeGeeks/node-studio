@@ -31,7 +31,7 @@ The showcase and tutorial live in `docs/`. They are static files. GitHub Pages c
 
 `@nodestudio/shared` exports strict Zod schemas and inferred types for:
 
-- `PrinterProfile` — FDM or MSLA kinematics, build volume, nozzle, layer heights, XY resolution, material, clearance, and material shrinkage
+- `PrinterProfile` — FDM, MSLA, CNC, or LASER kinematics, build volume, nozzle, layer heights, XY resolution, material, clearance, material shrinkage, mill tool settings, and laser power and speed
 - `NodeGraph` — nodes and edges for primitive generators, boolean ops, fillets, auto-splitters, and dimensional constraints
 - Design API bodies for `POST /v1/design/chat`, `POST /v1/design/generate` (JSON graph plus an optional S3 presigned URL), and `GET /v1/design/jobs/{jobId}`
 - `POST` and `GET /v1/projects/current` for the signed-in user's project file and STL
@@ -69,11 +69,11 @@ npm install
 npm run dev
 ```
 
-No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM or MSLA profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog. **Export G-code** uses the same save dialog.
+No config file is required. The header shows **Local bypass**. Chat and **Generate Model on Plate** use a local mock that returns a schema-valid `NodeGraph` for the active FDM, MSLA, CNC, or LASER profile. The React Flow canvas edits `BasePrimitive`, `Extrude`, `Fillet`, `BooleanDiff`, and `AutoSplitWithPins`. Parameter changes recompile the mesh with `manifold-3d`. **Export STL** and **Export 3MF** write that mesh through the main-process save dialog. **Export G-code** uses the same save dialog.
 
 **Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA slices the mesh into layer images. Burn-in layers stay at the burn-in exposure, transition layers fade to the normal exposure, and the time estimate adds a lift and a return. Anti-aliasing is Off, Smooth, Sharpen, or Contrast, and the layer preview shows that mask. **Export SL1** writes a Prusa SL1 archive: a zip of `config.ini` and one 8-bit grayscale PNG per layer. Original Prusa SL1 reads a 1440×2560 `.sl1` file (`printerModel` `SL1`). Original Prusa SL1S SPEED reads a 1620×2560 `.sl1s` file (`printerModel` `SL1S`). The firmware fades after the first layer, so a longer burn-in run is in the preview and the time estimate, and the note says so. The FDM slicer is not called. PrusaLink can receive the SL1 archive. ChiTu SDCP does not.
 
-Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, and a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA. **Material shrinkage** is a percent on both FDM and MSLA. At 0 the mesh is unchanged. Above 0, slice and export grow every axis by `1 / (1 - percent/100)` so the printed part matches the design. Clearance stays its own millimetre offset.
+Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev), a default CNC mill (300 × 180 × 45 mm), and a default laser (400 × 400 × 40 mm). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA, CNC, and LASER. **Material shrinkage** is a percent on both FDM and MSLA. At 0 the mesh is unchanged. Above 0, slice and export grow every axis by `1 / (1 - percent/100)` so the printed part matches the design. Clearance stays its own millimetre offset. Mill and laser jobs do not apply shrinkage, nozzle walls, or resin pixel rules.
 
 **Printer connection** picks a LAN protocol. The desktop process opens the socket. The panel shows Connected, Printing with progress when the printer reports it, or Disconnected when the printer does not answer. A refused start stays Disconnected and does not show a running print. A camera URL (MJPEG or a snapshot) sits beside that status. When the printer exposes a snapshot the window can read, that picture is shown too. An offline printer or camera does not block the rest of the window.
 
@@ -96,12 +96,18 @@ After **Slice**, the layer slider shows a filled picture of that layer. On FDM t
 
 **Print** on an FDM profile is speed, hotend temperature, and bed temperature. On an MSLA profile it is burn-in layers and exposure, transition layers, normal exposure, lift height, lift speed, and anti-aliasing. The other process's settings stay hidden. The values are saved with the printer profile.
 
+**CNC** generates a 2.5D pocket and contour from the model on the plate. Tool diameter, stepdown, feed, plunge, safe Z, and cut depth are saved with the mill profile. **Generate path** draws that toolpath on the bed. **Export G-code** writes a GRBL mill file on this computer.
+
+**LASER** generates an engrave or cut path from the same model. Power is the GRBL S value, with speed and pass count. Engrave uses `M4`. Cut uses `M3`. **Export G-code** writes a GRBL laser file on this computer. NodeStudio does not send mill or laser jobs over the network.
+
 Local defaults:
 
 - **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and Meshy use a 2 × nozzle wall.
 - **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and Meshy use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
+- **CNC:** 300 × 180 × 45 mm work area, 3.175 mm tool, 1 mm stepdown, 800 mm/min feed. Feature warnings use the tool diameter.
+- **LASER:** 400 × 400 × 40 mm work area, engrave mode, S800, 1200 mm/min.
 
-Switching FDM / MSLA restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place.
+Switching FDM / MSLA / CNC / LASER restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place. Custom machines are saved with **Save as new**.
 
 To call a deployed stack, copy `packages/desktop/nodestudio.config.example.json` to `nodestudio.config.json` in the working directory (or the Electron userData directory) and fill in the CloudFormation outputs:
 
@@ -119,4 +125,4 @@ File actions go through `window.nodeStudioAPI`:
 
 - Save and open `.nodestudio` on this computer (printer profile + node graph JSON). A signed-in user can also save and open that file plus the current STL in their assets-bucket prefix.
 - Export `.stl` or `.3mf` by writing the compiled mesh bytes
-- Export `.gcode` from the slicer toolpath, or from the local slice plan when no slicer CLI is installed
+- Export `.gcode` from the slicer toolpath, from the local slice plan when no slicer CLI is installed, or from a CNC or laser path

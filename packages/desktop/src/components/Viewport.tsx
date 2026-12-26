@@ -1,4 +1,4 @@
-import { Edges, OrbitControls } from '@react-three/drei';
+import { Edges, Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -316,7 +316,7 @@ function CameraFrame({ volume }: { volume: BuildVolumeMm }) {
   return null;
 }
 
-function Toolpaths({ layers, through }: { layers: SliceLayer[]; through: number }) {
+function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; through: number; kinematics: Kinematics }) {
   const positions = useMemo(() => {
     const points: number[] = [];
     for (const layer of layers) {
@@ -338,10 +338,33 @@ function Toolpaths({ layers, through }: { layers: SliceLayer[]; through: number 
     return geo;
   }, [positions]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  const thick = kinematics === 'CNC' || kinematics === 'LASER';
+  const polylines = useMemo(() => {
+    if (!thick) return [];
+    const lines: Array<Array<[number, number, number]>> = [];
+    for (const layer of layers) {
+      if (layer.index > through) continue;
+      for (const loop of layer.loops) {
+        if (loop.length < 2) continue;
+        lines.push(loop.map((point) => [point.x, layer.zMm, point.y]));
+      }
+    }
+    return lines;
+  }, [layers, thick, through]);
   if (positions.length === 0) return null;
+  const color = kinematics === 'LASER' ? '#ff6b4a' : '#d6ff4a';
+  if (thick) {
+    return (
+      <group>
+        {polylines.map((points, index) => (
+          <Line key={index} points={points} color={color} lineWidth={kinematics === 'LASER' ? 3 : 2} />
+        ))}
+      </group>
+    );
+  }
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#d6ff4a" />
+      <lineBasicMaterial color={color} />
     </lineSegments>
   );
 }
@@ -369,7 +392,14 @@ function LayerPreview({
       mesh,
       zMm,
       bed: { x: volume.x, y: volume.y },
-      color: kinematics === 'MSLA' ? { r: 122, g: 215, b: 226 } : { r: 227, g: 155, b: 58 },
+      color:
+        kinematics === 'MSLA'
+          ? { r: 122, g: 215, b: 226 }
+          : kinematics === 'CNC'
+            ? { r: 154, g: 212, b: 138 }
+            : kinematics === 'LASER'
+              ? { r: 227, g: 155, b: 138 }
+              : { r: 227, g: 155, b: 58 },
       longEdge: 180,
     });
   }, [image, kinematics, mesh, volume.x, volume.y, zMm]);
@@ -464,9 +494,14 @@ export function Viewport({
   const [heatmap, setHeatmap] = useState<HeatmapMode>('off');
   const legend = heatmapLegend(heatmap, profile);
   const resin = kinematics === 'MSLA';
-  const bedLabel = resin
-    ? `MSLA bed ${volume.x} × ${volume.y} × ${volume.z} mm`
-    : `FDM bed ${volume.x} × ${volume.y} × ${volume.z} mm`;
+  const bedLabel =
+    kinematics === 'MSLA'
+      ? `MSLA bed ${volume.x} × ${volume.y} × ${volume.z} mm`
+      : kinematics === 'CNC'
+        ? `CNC work area ${volume.x} × ${volume.y} × ${volume.z} mm`
+        : kinematics === 'LASER'
+          ? `Laser work area ${volume.x} × ${volume.y} × ${volume.z} mm`
+          : `FDM bed ${volume.x} × ${volume.y} × ${volume.z} mm`;
   const outside = notices.some((notice) => notice.code === 'outside-bed');
   const selected = models.find((model) => model.selected) ?? null;
   const faded = Boolean(layers && layers.length > 0);
@@ -559,7 +594,9 @@ export function Viewport({
             profile={profile}
           />
         ))}
-        {kinematics === 'FDM' && layers && layers.length > 0 ? <Toolpaths layers={layers} through={layerThrough} /> : null}
+        {(kinematics === 'FDM' || kinematics === 'CNC' || kinematics === 'LASER') && layers && layers.length > 0 ? (
+          <Toolpaths layers={layers} through={layerThrough} kinematics={kinematics} />
+        ) : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
       </Canvas>
@@ -746,7 +783,11 @@ export function Viewport({
       {layers && layers.length > 0 && mesh ? (
         <LayerPreview
           mesh={previewMesh ?? mesh}
-          zMm={layers[Math.min(layerThrough, layers.length - 1)]?.zMm ?? 0}
+          zMm={
+            kinematics === 'CNC' || kinematics === 'LASER'
+              ? Math.max(0.2, (previewMesh ?? mesh).bounds.max.z * 0.5)
+              : (layers[Math.min(layerThrough, layers.length - 1)]?.zMm ?? 0)
+          }
           volume={volume}
           kinematics={kinematics}
           layerLabel={`Layer ${Math.min(layerThrough + 1, layers.length)} of ${layers.length}`}
@@ -766,7 +807,7 @@ export function Viewport({
             max={Math.max(0, layers.length - 1)}
             step={1}
             value={Math.min(layerThrough, layers.length - 1)}
-            aria-label={resin ? 'Resin layer' : 'G-code layer'}
+            aria-label={resin ? 'Resin layer' : kinematics === 'CNC' || kinematics === 'LASER' ? 'Toolpath pass' : 'G-code layer'}
             onChange={(event) => onLayerThrough(Number(event.target.value))}
           />
         </label>

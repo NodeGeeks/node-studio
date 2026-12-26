@@ -38,11 +38,16 @@ export function Meshy({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const kinematicsRef = useRef(profile.kinematics);
-  const resin = profile.kinematics === 'MSLA';
   const floor = featureFloor(profile);
-  const hint = resin
-    ? `MSLA vat ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. ${profile.xyResolutionMicrons} µm XY, layers from ${profile.minLayerHeightMm} mm. Resin has no nozzle.`
-    : `FDM bed ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Wall floor ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`;
+  const volume = `${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm`;
+  const hint =
+    profile.kinematics === 'MSLA'
+      ? `MSLA vat ${volume}. ${profile.xyResolutionMicrons} µm XY, layers from ${profile.minLayerHeightMm} mm. Resin has no nozzle.`
+      : profile.kinematics === 'CNC'
+        ? `CNC work area ${volume}. Tool ${profile.toolDiameterMm} mm, stepdown ${profile.stepdownMm} mm. No nozzle.`
+        : profile.kinematics === 'LASER'
+          ? `Laser work area ${volume}. ${profile.laserMode}, S${profile.laserPowerS}, ${profile.laserSpeedMmMin} mm/min. No nozzle.`
+          : `FDM bed ${volume}. Wall floor ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`;
 
   useEffect(() => {
     const list = listRef.current;
@@ -195,9 +200,13 @@ export function Meshy({
       <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-live="polite">
         {messages.length === 0 ? (
           <p className="text-xs leading-relaxed text-[#b3a89a]">
-            {resin
+            {profile.kinematics === 'MSLA'
               ? 'Describe a resin part to Meshy. Generate Model on Plate builds a graph for this vat.'
-              : 'Describe a part to Meshy. Generate Model on Plate builds a graph for this bed.'}
+              : profile.kinematics === 'CNC'
+                ? 'Describe a milled part to Meshy. Generate Model on Plate builds a graph for this work area.'
+                : profile.kinematics === 'LASER'
+                  ? 'Describe a laser part to Meshy. Generate Model on Plate builds a graph for this work area.'
+                  : 'Describe a part to Meshy. Generate Model on Plate builds a graph for this bed.'}
           </p>
         ) : null}
         {messages.map((message, index) => (
@@ -225,7 +234,15 @@ export function Meshy({
       >
         <textarea
           className="h-20 w-full resize-none rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
-          placeholder={resin ? 'Ask Meshy about a resin part…' : 'Ask Meshy about an FDM part…'}
+          placeholder={
+            profile.kinematics === 'MSLA'
+              ? 'Ask Meshy about a resin part…'
+              : profile.kinematics === 'CNC'
+                ? 'Ask Meshy about a milled part…'
+                : profile.kinematics === 'LASER'
+                  ? 'Ask Meshy about a laser part…'
+                  : 'Ask Meshy about an FDM part…'
+          }
           aria-label="Message to Meshy"
           value={draft}
           disabled={disabled || busy || !signedIn}
