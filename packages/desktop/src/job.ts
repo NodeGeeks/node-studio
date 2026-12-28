@@ -1,4 +1,5 @@
 import type { Kinematics } from '@nodestudio/shared';
+import { catalogProfile, customMachineId } from './catalog.js';
 import {
   defaultCncProfile,
   defaultFdmProfile,
@@ -51,43 +52,51 @@ export interface JobMachineChoice {
   detail: string;
 }
 
-export function machinesForJob(job: MakerJob): JobMachineChoice[] {
+/** Custom machines stay on the first-run path after brand and model. */
+export function customChoicesForJob(job: MakerJob): JobMachineChoice[] {
   if (job === 'filament') {
     return [
-      { id: defaultFdmProfile.id, name: 'Default FDM', detail: '220 × 220 × 250 mm, 0.4 mm nozzle' },
       { id: tallGantryProfile.id, name: 'Tall gantry', detail: '600 × 600 × 1500 mm, Z ball screw' },
-      { id: 'custom', name: 'Custom', detail: 'Set the bed, then belt, lead screw, or ball screw on each axis' },
+      { id: customMachineId, name: 'Custom machine', detail: 'Set the bed, then belt, lead screw, or ball screw on each axis' },
     ];
   }
   if (job === 'resin') {
-    return [
-      { id: defaultMslaProfile.id, name: 'Default MSLA', detail: '150 × 80 × 175 mm vat' },
-      { id: 'custom', name: 'Custom', detail: 'Set the vat size for this resin printer' },
-    ];
+    return [{ id: customMachineId, name: 'Custom machine', detail: 'Set the vat size for this resin printer' }];
   }
   if (job === 'mill') {
-    return [
-      { id: defaultCncProfile.id, name: 'Default CNC mill', detail: '300 × 180 × 45 mm, 3.175 mm tool' },
-      { id: 'custom', name: 'Custom', detail: 'Set the work area and axis drives' },
-    ];
+    return [{ id: customMachineId, name: 'Custom machine', detail: 'Set the work area and axis drives' }];
   }
-  return [
-    { id: defaultLaserProfile.id, name: 'Default laser', detail: '400 × 400 × 40 mm' },
-    { id: 'custom', name: 'Custom', detail: 'Set the work area for this laser' },
-  ];
+  return [{ id: customMachineId, name: 'Custom machine', detail: 'Set the work area for this laser' }];
+}
+
+function profileForMachine(library: ProfileLibrary, job: MakerJob, machineId: string) {
+  const kinematics = kinematicsForJob(job);
+  if (machineId === customMachineId) {
+    const fallbackId = defaultProfileIdForJob(job);
+    return (
+      library.profiles.find((profile) => profile.id === fallbackId && profile.kinematics === kinematics) ??
+      library.profiles.find((profile) => profile.kinematics === kinematics) ??
+      catalogProfile(fallbackId)
+    );
+  }
+  return (
+    catalogProfile(machineId) ??
+    library.profiles.find((profile) => profile.id === machineId && profile.kinematics === kinematics)
+  );
 }
 
 export function libraryForJob(library: ProfileLibrary, job: MakerJob, machineId: string): ProfileLibrary {
   const kinematics = kinematicsForJob(job);
-  const wanted = machineId === 'custom' ? defaultProfileIdForJob(job) : machineId;
-  const match =
-    library.profiles.find((profile) => profile.id === wanted && profile.kinematics === kinematics) ??
-    library.profiles.find((profile) => profile.kinematics === kinematics);
-  if (!match) return library;
+  const wanted = profileForMachine(library, job, machineId);
+  if (!wanted || wanted.kinematics !== kinematics) return library;
+  const existing = library.profiles.find((profile) => profile.id === wanted.id);
+  const profiles = existing ? library.profiles : [...library.profiles, wanted];
+  const active = existing ?? wanted;
   return {
     ...library,
-    activeId: match.id,
-    lastId: { ...library.lastId, [kinematics]: match.id },
+    profiles,
+    activeId: active.id,
+    lastId: { ...library.lastId, [kinematics]: active.id },
   };
 }
 
