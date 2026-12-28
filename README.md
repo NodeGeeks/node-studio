@@ -106,7 +106,7 @@ Saved profiles live in the Electron user-data file `machine-state.json`. First o
 
 Photon resin printers on the older undocumented TCP port, Anycubic cloud tokens, Bambu cloud, and hosted Prusa Connect are not connected.
 
-The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Duplicate**, **Rotate 90°**, or **Delete**. Drag a selected model to move it. The selection bar also duplicates, rotates about Z, and sets a uniform scale. The move, the copy, the rotation, and the scale stay inside the active build volume on both the FDM bed and the MSLA vat.
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Models draw as solid parts. The sample plate shows a solid top, a round hole, and a boss. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Duplicate**, **Rotate 90°**, or **Delete**. Drag a selected model to move it. The selection bar also duplicates, rotates about Z, and sets a uniform scale. The move, the copy, the rotation, and the scale stay inside the active build volume on both the FDM bed and the MSLA vat.
 
 Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and Benchy-style boat, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere.
 

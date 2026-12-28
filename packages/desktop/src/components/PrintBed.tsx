@@ -107,7 +107,7 @@ export function PrintBed({ volume, kinematics }: { volume: BuildVolumeMm; kinema
       <LineSet positions={minor} color={minorColor} />
       <LineSet positions={major} color={majorColor} />
       <LineSet positions={cage} color={cageColor} />
-      <axesHelper args={[Math.min(36, volume.x * 0.16)]} position={[-volume.x / 2, 0.08, volume.y / 2]} />
+      <axesHelper args={[Math.min(36, volume.x * 0.16)]} position={[-volume.x / 2, 0.08, -volume.y / 2]} />
     </group>
   );
 }
