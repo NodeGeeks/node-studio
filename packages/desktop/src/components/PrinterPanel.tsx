@@ -104,6 +104,8 @@ export function PrinterPanel({
   onSend,
   onPause,
   onResume,
+  simple = false,
+  customMachine = false,
 }: {
   library: ProfileLibrary;
   onLibrary: (library: ProfileLibrary) => void;
@@ -127,6 +129,8 @@ export function PrinterPanel({
   onSend: () => void;
   onPause: () => void;
   onResume: () => void;
+  simple?: boolean;
+  customMachine?: boolean;
 }) {
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
@@ -152,6 +156,231 @@ export function PrinterPanel({
     commit({ ...profile, axes: { ...profile.axes, [axis]: drive } });
   }
 
+  const sliceButton = (
+    <button
+      type="button"
+      data-slice
+      className="rounded border border-[#c4a36a] bg-[#3a2c18] px-3 py-2 text-sm font-semibold text-[#c4a36a] disabled:opacity-40"
+      disabled={!canSlice || slicing}
+      onClick={onSlice}
+    >
+      {slicing ? (shop ? 'Planning…' : 'Slicing…') : shop ? 'Generate path' : 'Slice'}
+    </button>
+  );
+
+  if (simple) {
+    return (
+      <aside
+        className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4"
+        data-job-panel={profile.kinematics}
+      >
+        <div>
+          <h2 className="text-sm font-semibold tracking-wide">{shop ? 'Machine' : 'Printer'}</h2>
+          <p className="mt-1 text-xs text-[#b3a89a]" data-profile-id={profile.id}>
+            {profile.name}
+          </p>
+        </div>
+        {sliceButton}
+        {sliceNote ? (
+          <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
+            {sliceNote}
+          </p>
+        ) : (
+          <p className="text-xs leading-relaxed text-[#b3a89a]">
+            {resin
+              ? 'Slice the model, then export the resin file. Supports are not in this window yet.'
+              : mill
+                ? 'Generate a path, then export G-code and run that file in your mill sender.'
+                : laser
+                  ? 'Generate a path, then export G-code and run that file on the laser.'
+                  : 'Slice the model, then export G-code or send the print.'}
+          </p>
+        )}
+        {customMachine ? (
+          <div className="grid min-w-0 grid-cols-3 gap-2">
+            <Field
+              label="X"
+              unit="mm"
+              min={1}
+              max={5000}
+              step={1}
+              value={profile.buildVolumeMm.x}
+              onChange={(x) => commit({ ...profile, buildVolumeMm: { ...profile.buildVolumeMm, x } })}
+            />
+            <Field
+              label="Y"
+              unit="mm"
+              min={1}
+              max={5000}
+              step={1}
+              value={profile.buildVolumeMm.y}
+              onChange={(y) => commit({ ...profile, buildVolumeMm: { ...profile.buildVolumeMm, y } })}
+            />
+            <Field
+              label="Z"
+              unit="mm"
+              min={1}
+              max={5000}
+              step={1}
+              value={profile.buildVolumeMm.z}
+              onChange={(z) => commit({ ...profile, buildVolumeMm: { ...profile.buildVolumeMm, z } })}
+            />
+          </div>
+        ) : null}
+        {customMachine ? (
+          <div className="space-y-2" data-axis-drives>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Axis drives</h3>
+            <p className="text-xs leading-relaxed text-[#b3a89a]">{axisSummary(profile)}</p>
+            {(['x', 'y', 'z'] as const).map((axis) => {
+              const drive = profile.axes[axis];
+              return (
+                <div key={axis} className="grid min-w-0 grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{axis} motion</span>
+                    <select
+                      className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                      aria-label={`${axis.toUpperCase()} motion`}
+                      value={drive.motion}
+                      onChange={(event) => setDrive(axis, event.target.value as AxisMotion)}
+                    >
+                      {motionOptions.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {drive.motion === 'belt' ? (
+                    <p className="self-end pb-2 text-xs text-[#b3a89a]">Belt, no pitch</p>
+                  ) : (
+                    <Field
+                      label={`${axis.toUpperCase()} pitch`}
+                      unit="mm/rev"
+                      min={0.5}
+                      max={100}
+                      step={0.5}
+                      value={drive.pitchMm ?? 8}
+                      onChange={(pitchMm) =>
+                        commit({ ...profile, axes: { ...profile.axes, [axis]: { motion: drive.motion, pitchMm } } })
+                      }
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+        {resin ? (
+          <Field
+            label="XY resolution"
+            unit="µm"
+            min={1}
+            max={2000}
+            step={1}
+            value={profile.xyResolutionMicrons}
+            onChange={(xyResolutionMicrons) => commit({ ...profile, xyResolutionMicrons })}
+          />
+        ) : shop ? null : (
+          <Field
+            label="Nozzle diameter"
+            unit="mm"
+            min={0.05}
+            max={3}
+            step={0.05}
+            value={profile.nozzleDiameterMm}
+            onChange={(nozzleDiameterMm) => commit({ ...profile, nozzleDiameterMm })}
+          />
+        )}
+        {mill ? (
+          <div className="space-y-2" data-mill-settings>
+            <Field
+              label="Tool diameter"
+              unit="mm"
+              min={0.1}
+              max={50}
+              step={0.025}
+              value={profile.toolDiameterMm}
+              onChange={(toolDiameterMm) => commit({ ...profile, toolDiameterMm })}
+            />
+            <Field
+              label="Cut depth"
+              unit="mm"
+              min={0.1}
+              max={200}
+              step={0.1}
+              value={profile.millDepthMm}
+              onChange={(millDepthMm) => commit({ ...profile, millDepthMm })}
+            />
+          </div>
+        ) : null}
+        {laser ? (
+          <div className="space-y-2" data-laser-settings>
+            <label className="block">
+              <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Mode</span>
+              <select
+                className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                aria-label="Laser mode"
+                value={profile.laserMode}
+                onChange={(event) => {
+                  const laserMode = event.target.value as LaserMode;
+                  if (laserMode === 'engrave' || laserMode === 'cut') commit({ ...profile, laserMode });
+                }}
+              >
+                <option value="engrave">Engrave</option>
+                <option value="cut">Cut</option>
+              </select>
+            </label>
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <Field
+                label="Power"
+                unit=""
+                min={0}
+                max={1000}
+                step={10}
+                value={profile.laserPowerS}
+                onChange={(laserPowerS) => commit({ ...profile, laserPowerS })}
+              />
+              <Field
+                label="Speed"
+                unit="mm/min"
+                min={10}
+                max={20000}
+                step={10}
+                value={profile.laserSpeedMmMin}
+                onChange={(laserSpeedMmMin) => commit({ ...profile, laserSpeedMmMin })}
+              />
+            </div>
+          </div>
+        ) : null}
+        {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
+        {shop ? (
+          <p className="text-xs leading-relaxed text-[#b3a89a]" data-shop-export>
+            Export the G-code file and run it on the {mill ? 'mill' : 'laser'}.
+          </p>
+        ) : (
+          <PrinterMonitor
+            link={link}
+            monitor={monitor}
+            watching={watching}
+            onLink={onLink}
+            onConnect={onConnect}
+            onDisconnect={onDisconnect}
+            resin={resin}
+            canSend={canSend}
+            sending={sending}
+            cameraSnapshot={cameraSnapshot}
+            discovered={discovered}
+            onDiscover={onDiscover}
+            onSend={onSend}
+            onPause={onPause}
+            onResume={onResume}
+            simple
+          />
+        )}
+      </aside>
+    );
+  }
+
   return (
     <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4">
       <div>
@@ -160,6 +389,12 @@ export function PrinterPanel({
           {profile.name}
         </p>
       </div>
+      {sliceButton}
+      {sliceNote ? (
+        <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
+          {sliceNote}
+        </p>
+      ) : null}
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Saved profiles</span>
         <select
@@ -258,7 +493,7 @@ export function PrinterPanel({
           onChange={(z) => commit({ ...profile, buildVolumeMm: { ...profile.buildVolumeMm, z } })}
         />
       </div>
-      <div className="space-y-2">
+      <div className="space-y-2" data-axis-drives>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Axis drives</h3>
         <p className="text-xs leading-relaxed text-[#b3a89a]">{axisSummary(profile)}</p>
         {(['x', 'y', 'z'] as const).map((axis) => {
@@ -597,33 +832,17 @@ export function PrinterPanel({
       </p>
         </>
       )}
-      <div className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">{shop ? 'Toolpath' : 'Slicer'}</h3>
-        <button
-          type="button"
-          data-slice
-          className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
-          disabled={!canSlice || slicing}
-          onClick={onSlice}
-        >
-          {slicing ? (shop ? 'Planning…' : 'Slicing…') : shop ? 'Generate path' : 'Slice'}
-        </button>
-        {sliceNote ? (
-          <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
-            {sliceNote}
-          </p>
-        ) : (
-          <p className="text-xs leading-relaxed text-[#b3a89a]">
-            {resin
-              ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
-              : mill
-                ? 'Generate a 2.5D mill path from the model on the bed. Export G-code writes a GRBL file on this computer. NodeStudio does not send mill jobs over the network.'
-                : laser
-                  ? 'Generate an engrave or cut path from the model on the bed. Export G-code writes a GRBL laser file on this computer. NodeStudio does not send laser jobs over the network.'
-                  : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
-          </p>
-        )}
-      </div>
+      {sliceNote ? null : (
+        <p className="text-xs leading-relaxed text-[#b3a89a]">
+          {resin
+            ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
+            : mill
+              ? 'Generate a 2.5D mill path from the model on the bed. Export G-code writes a GRBL file on this computer. NodeStudio does not send mill jobs over the network.'
+              : laser
+                ? 'Generate an engrave or cut path from the model on the bed. Export G-code writes a GRBL laser file on this computer. NodeStudio does not send laser jobs over the network.'
+                : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
+        </p>
+      )}
       {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
       {shop ? (
         <p className="text-xs leading-relaxed text-[#b3a89a]" data-shop-export>

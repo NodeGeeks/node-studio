@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { parseLibrary, seedLibrary, type ProfileLibrary } from './profiles.js';
+import { isMakerJob, jobFromKinematics, type MakerJob } from './job.js';
+import { activeProfile, parseLibrary, seedLibrary, type ProfileLibrary } from './profiles.js';
 import { defaultPort, isPrinterProtocol, type PrinterProtocol } from './printer/types.js';
 
 export interface PrinterLink {
@@ -16,6 +17,11 @@ export interface MachineState {
   version: 1;
   library: ProfileLibrary;
   link: PrinterLink;
+  /** Null until the first-open job is chosen. */
+  job: MakerJob | null;
+  advanced: boolean;
+  graphOpen: boolean;
+  customMachine: boolean;
 }
 
 const linkSchema = z
@@ -48,15 +54,28 @@ function linkFromSaved(value: z.infer<typeof linkSchema>): PrinterLink {
 }
 
 export function seedMachineState(): MachineState {
-  return { version: 1, library: seedLibrary(), link: defaultPrinterLink() };
+  return {
+    version: 1,
+    library: seedLibrary(),
+    link: defaultPrinterLink(),
+    job: null,
+    advanced: false,
+    graphOpen: false,
+    customMachine: false,
+  };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
 }
 
+function savedFlag(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
 export function parseMachineState(raw: unknown): MachineState {
-  let value = raw;
+  if (raw === null || raw === undefined || raw === '') return seedMachineState();
+  let value: unknown = raw;
   if (typeof raw === 'string') {
     try {
       value = JSON.parse(raw) as unknown;
@@ -65,11 +84,25 @@ export function parseMachineState(raw: unknown): MachineState {
     }
   }
   const record = asRecord(value);
-  const link = linkSchema.safeParse(record?.['link']);
+  if (!record) return seedMachineState();
+  const link = linkSchema.safeParse(record['link']);
+  const library = parseLibrary(record['library']);
+  const savedJob = record['job'];
+  const job = isMakerJob(savedJob)
+    ? savedJob
+    : savedJob === null
+      ? null
+      : record['library']
+        ? jobFromKinematics(activeProfile(library).kinematics)
+        : null;
   return {
     version: 1,
-    library: parseLibrary(record?.['library']),
+    library,
     link: link.success ? linkFromSaved(link.data) : defaultPrinterLink(),
+    job,
+    advanced: savedFlag(record['advanced'], false),
+    graphOpen: savedFlag(record['graphOpen'], false),
+    customMachine: savedFlag(record['customMachine'], false),
   };
 }
 
@@ -86,5 +119,9 @@ export function serializeMachineState(state: MachineState): string {
       username: state.link.username,
       serial: state.link.serial,
     },
+    job: state.job,
+    advanced: state.advanced,
+    graphOpen: state.graphOpen,
+    customMachine: state.customMachine,
   });
 }

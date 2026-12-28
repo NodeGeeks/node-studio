@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
+import { FirstRun } from './components/FirstRun';
 import { Meshy } from './components/Meshy';
 import { NodeCanvas } from './components/NodeCanvas';
 import { PrinterPanel } from './components/PrinterPanel';
@@ -12,6 +13,7 @@ import { meshTo3mf, meshToStl } from './geometry/mesh-files';
 import type { CompiledMesh, GeometryNotice } from './geometry/mesh';
 import { compensateShrinkage, shrinkageSliceNote } from './geometry/shrinkage';
 import { bedNotices, featureNotices } from './geometry/process-rules';
+import { jobFromKinematics, libraryForJob, meshyHint, plainSliceNote, type MakerJob } from './job';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
@@ -109,6 +111,12 @@ export function App() {
   const seeded = seedMachineState();
   const [library, setLibrary] = useState<ProfileLibrary>(seeded.library);
   const [link, setLink] = useState<PrinterLink>(seeded.link);
+  const [job, setJob] = useState<MakerJob | null>(seeded.job);
+  const [advanced, setAdvanced] = useState(seeded.advanced);
+  const [graphOpen, setGraphOpen] = useState(seeded.graphOpen);
+  const [customMachine, setCustomMachine] = useState(seeded.customMachine);
+  const [changingJob, setChangingJob] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [machineReady, setMachineReady] = useState(false);
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
@@ -250,6 +258,10 @@ export function App() {
         if (!cancel) {
           setLibrary(parsed.library);
           setLink(parsed.link);
+          setJob(parsed.job);
+          setAdvanced(parsed.advanced);
+          setGraphOpen(parsed.graphOpen);
+          setCustomMachine(parsed.customMachine);
         }
       } catch {
         // The seed library stays on screen when the saved file cannot be read.
@@ -265,7 +277,15 @@ export function App() {
   useEffect(() => {
     if (!machineReady) return undefined;
     const handle = window.setTimeout(() => {
-      const contents = serializeMachineState({ version: 1, library, link });
+      const contents = serializeMachineState({
+        version: 1,
+        library,
+        link,
+        job,
+        advanced,
+        graphOpen,
+        customMachine,
+      });
       if (api?.writeMachine) {
         void api.writeMachine(contents).catch((error: unknown) => {
           setFileError(error instanceof Error ? error.message : String(error));
@@ -275,11 +295,20 @@ export function App() {
       }
     }, 250);
     return () => window.clearTimeout(handle);
-  }, [api, library, link, machineReady]);
+  }, [api, library, link, job, advanced, graphOpen, customMachine, machineReady]);
 
   useEffect(() => {
     setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
   }, [profile.id, meshToken]);
+
+  function applyJob(next: { job: MakerJob; machineId: string; customMachine: boolean }): void {
+    setLibrary((current) => libraryForJob(current, next.job, next.machineId));
+    setJob(next.job);
+    setCustomMachine(next.customMachine);
+    setChangingJob(false);
+    setAdvanced(false);
+    setGraphOpen(false);
+  }
 
   function printerTarget(): PrinterTarget | null {
     const parsed = parsePrinterAddress(link.host, link.port);
@@ -721,8 +750,26 @@ export function App() {
     fileInput.current?.click();
   }
 
+  const simple = !advanced;
+  const meshyTechnicalHint =
+    profile.kinematics === 'MSLA'
+      ? `MSLA vat ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. ${profile.xyResolutionMicrons} µm XY, layers from ${profile.minLayerHeightMm} mm. Resin has no nozzle.`
+      : profile.kinematics === 'CNC'
+        ? `CNC work area ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Tool ${profile.toolDiameterMm} mm, stepdown ${profile.stepdownMm} mm. No nozzle.`
+        : profile.kinematics === 'LASER'
+          ? `Laser work area ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. ${profile.laserMode}, S${profile.laserPowerS}, ${profile.laserSpeedMmMin} mm/min. No nozzle.`
+          : `FDM bed ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Wall floor ${(2 * profile.nozzleDiameterMm).toFixed(2)} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`;
+
+  if (!machineReady) {
+    return <div className="flex h-full items-center justify-center text-sm text-[#b3a89a]">Opening NodeStudio…</div>;
+  }
+
+  if (job === null || changingJob) {
+    return <FirstRun onComplete={applyJob} onCancel={changingJob ? () => setChangingJob(false) : undefined} />;
+  }
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" data-job={job} data-advanced={advanced ? 'true' : 'false'}>
       <header className="flex flex-wrap items-center gap-2 border-b border-[#3a342c] bg-[#1c1915] px-4 py-2">
         <div
           className="h-3 w-3 rounded-sm"
@@ -742,7 +789,7 @@ export function App() {
           <p className="truncate text-xs text-[#b3a89a]">{label}</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {auth.ready ? (
+          {advanced && auth.ready ? (
             <AuthStatus
               config={auth.config}
               bypass={auth.bypass}
@@ -753,16 +800,40 @@ export function App() {
               onBypass={auth.useLocalBypass}
               onLeaveBypass={auth.leaveBypass}
             />
-          ) : (
+          ) : advanced ? (
             <span className="text-xs text-[#b3a89a]">Checking sign-in…</span>
-          )}
+          ) : auth.session ? (
+            <AuthStatus
+              config={auth.config}
+              bypass={auth.bypass}
+              session={auth.session}
+              error={auth.authError}
+              onSignIn={() => void auth.signIn()}
+              onSignOut={() => void auth.signOut()}
+              onBypass={auth.useLocalBypass}
+              onLeaveBypass={auth.leaveBypass}
+              plain
+            />
+          ) : null}
+          <ToolbarButton onClick={() => setChangingJob(true)}>Change job</ToolbarButton>
+          <ToolbarButton
+            onClick={() => {
+              setAdvanced((current) => {
+                const next = !current;
+                setGraphOpen(next);
+                return next;
+              });
+            }}
+          >
+            {advanced ? 'Hide advanced' : 'Show advanced'}
+          </ToolbarButton>
           <ToolbarButton onClick={() => void onOpen()} disabled={!api}>
             Open
           </ToolbarButton>
           <ToolbarButton onClick={() => void onSave()} disabled={!api}>
             Save
           </ToolbarButton>
-          {!localBypass && auth.session ? (
+          {advanced && !localBypass && auth.session ? (
             <>
               <ToolbarButton onClick={() => void onOpenAccount()} disabled={syncing}>
                 Open from account
@@ -772,12 +843,6 @@ export function App() {
               </ToolbarButton>
             </>
           ) : null}
-          <ToolbarButton onClick={() => void onExport('stl')} disabled={!api || !mesh}>
-            Export STL
-          </ToolbarButton>
-          <ToolbarButton onClick={() => void onExport('3mf')} disabled={!api || !mesh}>
-            Export 3MF
-          </ToolbarButton>
           {profile.kinematics === 'MSLA' ? (
             <ToolbarButton onClick={() => void onExportResin()} disabled={!api || !printMesh || slice.busy}>
               Export SL1
@@ -787,17 +852,52 @@ export function App() {
               Export G-code
             </ToolbarButton>
           )}
-          <ToolbarButton
-            onClick={() => {
-              setPlate(createInitialPlate());
-              setLabel('Sample plate');
-              setFileError(null);
-            }}
-          >
-            Sample
-          </ToolbarButton>
+          {simple ? (
+            <div className="relative">
+              <ToolbarButton onClick={() => setMoreOpen((current) => !current)}>More</ToolbarButton>
+              {moreOpen ? (
+                <div className="absolute right-0 z-20 mt-1 flex min-w-36 flex-col gap-1 rounded border border-[#3a342c] bg-[#1c1915] p-2">
+                  <ToolbarButton onClick={() => void onExport('stl')} disabled={!api || !mesh}>
+                    Export STL
+                  </ToolbarButton>
+                  <ToolbarButton onClick={() => void onExport('3mf')} disabled={!api || !mesh}>
+                    Export 3MF
+                  </ToolbarButton>
+                  <ToolbarButton
+                    onClick={() => {
+                      setPlate(createInitialPlate());
+                      setLabel('Sample plate');
+                      setFileError(null);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    Sample
+                  </ToolbarButton>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <ToolbarButton onClick={() => void onExport('stl')} disabled={!api || !mesh}>
+                Export STL
+              </ToolbarButton>
+              <ToolbarButton onClick={() => void onExport('3mf')} disabled={!api || !mesh}>
+                Export 3MF
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => {
+                  setPlate(createInitialPlate());
+                  setLabel('Sample plate');
+                  setFileError(null);
+                }}
+              >
+                Sample
+              </ToolbarButton>
+            </>
+          )}
         </div>
       </header>
+      {advanced || projectNote ? (
       <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]" data-project-home>
         {projectNote ??
           (localBypass
@@ -806,10 +906,11 @@ export function App() {
               ? projectStorageNote('account')
               : 'Sign in to save a project to your account. Save and Open still use this computer.')}
       </p>
+      ) : null}
       {fileError ? <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#e07a5f]">{fileError}</p> : null}
-      {!api ? (
+      {!api && advanced ? (
         <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]">
-          File dialogs and Cognito sign-in run in the Electron window (`npm run dev`). Meshy still uses the local mock.
+          File dialogs and sign-in run in the Electron window. Meshy still stays on this computer.
         </p>
       ) : null}
       <div className="flex min-h-0 flex-1">
@@ -818,14 +919,19 @@ export function App() {
           onLibrary={(next) => {
             setLibrary(next);
             setProfileError(null);
+            setJob(jobFromKinematics(activeProfile(next).kinematics));
           }}
           error={profileError}
           onInvalid={(message) => setProfileError(message || null)}
           canSlice={Boolean(mesh) && !compiling}
           slicing={slice.busy}
-          sliceNote={[slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
-            .filter((item) => item && item.length > 0)
-            .join(' ')}
+          sliceNote={
+            simple && slice.plan
+              ? [plainSliceNote(job, slice.plan.layers.length), slice.error].filter((item) => item && item.length > 0).join(' ')
+              : [slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
+                  .filter((item) => item && item.length > 0)
+                  .join(' ')
+          }
           onSlice={() => void onSlice()}
           link={link}
           onLink={(next) => {
@@ -845,7 +951,13 @@ export function App() {
           }}
           monitor={monitor}
           watching={watching}
-          onConnect={() => setWatching(true)}
+          onConnect={() => {
+            if (!link.host.trim()) {
+              setMonitor(disconnectedMonitor('Enter the printer host.', link.protocol));
+              return;
+            }
+            setWatching(true);
+          }}
           onDisconnect={() => {
             setWatching(false);
             setMonitor(disconnectedMonitor('Disconnected.', link.protocol));
@@ -871,6 +983,8 @@ export function App() {
           onSend={() => void onSendPrint()}
           onPause={() => void onControlPrint('pause')}
           onResume={() => void onControlPrint('resume')}
+          simple={simple}
+          customMachine={customMachine}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-[1.15]">
@@ -912,7 +1026,7 @@ export function App() {
               onAdd={(kind: SampleKind) => void importSample(kind)}
               onImportFile={() => void importStlFile()}
               profile={profile}
-              motionNote={slice.plan ? timeNote(profile, slice.plan) : ''}
+              motionNote={!simple && slice.plan ? timeNote(profile, slice.plan) : ''}
               resinLayers={slice.resinLayers}
               previewMesh={printMesh}
             />
@@ -932,14 +1046,27 @@ export function App() {
               }}
             />
           </div>
-          <div className="flex min-h-64 flex-1 flex-col border-t border-[#3a342c]">
-            <p className="border-b border-[#3a342c] px-3 py-1 text-xs text-[#b3a89a]">
-              {selected?.stlBase64
-                ? `${selected.name} is an imported STL. Drag it to move it. Duplicate, rotate, and scale stay inside the build volume. Right-click to delete it.`
-                : selected
-                  ? `Editing ${selected.name}. Drag to move. Duplicate, rotate, and scale stay inside the build volume.`
-                  : 'Select a model on the bed to edit its nodes. Right-click empty bed to add an STL.'}
-            </p>
+          <div className={`flex flex-col border-t border-[#3a342c] ${graphOpen ? 'min-h-64 flex-1' : ''}`}>
+            <div className="flex items-center justify-between border-b border-[#3a342c] px-3 py-1">
+              <p className="text-xs text-[#b3a89a]">
+                {graphOpen
+                  ? selected?.stlBase64
+                    ? `${selected.name} is an imported STL. Drag it to move it. Duplicate, rotate, and scale stay inside the build volume. Right-click to delete it.`
+                    : selected
+                      ? `Editing ${selected.name}. Drag to move. Duplicate, rotate, and scale stay inside the build volume.`
+                      : 'Select a model on the bed to edit its nodes. Right-click empty bed to add an STL.'
+                  : 'Graph is closed.'}
+              </p>
+              <button
+                type="button"
+                data-graph-toggle
+                className="rounded border border-[#3a342c] px-2 py-0.5 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+                onClick={() => setGraphOpen((current) => !current)}
+              >
+                {graphOpen ? 'Hide graph' : 'Show graph'}
+              </button>
+            </div>
+            {graphOpen ? (
             <div className="min-h-0 flex-1">
             <NodeCanvas
               key={selected?.id ?? 'none'}
@@ -951,6 +1078,7 @@ export function App() {
               }}
             />
             </div>
+            ) : null}
           </div>
         </div>
         <Meshy
@@ -958,6 +1086,8 @@ export function App() {
           client={client}
           disabled={!auth.ready}
           signedIn={designMode === 'mock' || auth.session !== null}
+          hint={meshyHint(job, advanced, meshyTechnicalHint)}
+          plain={simple}
           onGraph={(next) => {
             setPlate((current) => setGeneratedGraph(current, next));
             setLabel('Generated part');
