@@ -8,12 +8,13 @@ import {
   seedLibrary,
   tallGantryProfile,
 } from './profiles.js';
+import { brandsForJob } from './catalog.js';
 import {
+  customChoicesForJob,
   defaultProfileIdForJob,
   jobFromKinematics,
   kinematicsForJob,
   libraryForJob,
-  machinesForJob,
   meshyHint,
   plainSliceNote,
 } from './job.js';
@@ -30,8 +31,12 @@ describe('maker jobs', () => {
     assert.equal(defaultProfileIdForJob('resin'), defaultMslaProfile.id);
   });
 
-  it('keeps the tall gantry and a custom machine on the filament pick', () => {
-    const machines = machinesForJob('filament');
+  it('offers filament, resin, mill, and laser brands, then keeps custom machines', () => {
+    assert.equal(brandsForJob('filament').some((item) => item.id === 'bambu-lab'), true);
+    assert.equal(brandsForJob('resin').some((item) => item.id === 'elegoo'), true);
+    assert.equal(brandsForJob('mill').some((item) => item.id === 'carbide-3d'), true);
+    assert.equal(brandsForJob('laser').some((item) => item.id === 'xtool'), true);
+    const machines = customChoicesForJob('filament');
     assert.equal(machines.some((item) => item.id === tallGantryProfile.id), true);
     assert.equal(machines.some((item) => item.id === 'custom'), true);
     const library = libraryForJob(seedLibrary(), 'filament', tallGantryProfile.id);
@@ -42,6 +47,8 @@ describe('maker jobs', () => {
     assert.equal(mill.activeId, defaultCncProfile.id);
     const laser = libraryForJob(mill, 'laser', defaultLaserProfile.id);
     assert.equal(laser.activeId, defaultLaserProfile.id);
+    const p1s = libraryForJob(laser, 'filament', 'bambu-p1s');
+    assert.equal(p1s.activeId, 'bambu-p1s');
   });
 
   it('uses plain Meshy hints until advanced is on', () => {

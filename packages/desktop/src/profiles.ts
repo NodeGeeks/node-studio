@@ -139,7 +139,7 @@ export interface ProfileLibrary {
 const librarySchema = z
   .object({
     version: z.literal(1),
-    profiles: z.array(printerProfileSchema).min(1).max(24),
+    profiles: z.array(printerProfileSchema).min(1).max(256),
     activeId: z.string(),
     lastId: z
       .object({
@@ -169,8 +169,8 @@ export function seedLibrary(): ProfileLibrary {
 /** Older saved libraries gain the mill and the laser beside the printers. */
 function withShopMachines(profiles: PrinterProfile[]): PrinterProfile[] {
   const next = [...profiles];
-  if (next.length < 24 && !next.some((profile) => profile.kinematics === 'CNC')) next.push(defaultCncProfile);
-  if (next.length < 24 && !next.some((profile) => profile.kinematics === 'LASER')) next.push(defaultLaserProfile);
+  if (next.length < 256 && !next.some((profile) => profile.kinematics === 'CNC')) next.push(defaultCncProfile);
+  if (next.length < 256 && !next.some((profile) => profile.kinematics === 'LASER')) next.push(defaultLaserProfile);
   return next;
 }
 
