@@ -15,6 +15,7 @@ import {
   libraryForJob,
   machinesForJob,
   meshyHint,
+  plainSliceNote,
 } from './job.js';
 
 describe('maker jobs', () => {
@@ -47,5 +48,14 @@ describe('maker jobs', () => {
     assert.equal(meshyHint('filament', false, 'FDM bed 220 × 220 × 250 mm. Wall floor 0.8 mm.'), 'Describe a filament part.');
     assert.equal(meshyHint('resin', false, 'MSLA vat. Resin has no nozzle.'), 'Describe a resin part.');
     assert.equal(meshyHint('mill', true, 'CNC work area. Tool 3.175 mm.'), 'CNC work area. Tool 3.175 mm.');
+  });
+
+  it('keeps slice notes in plain words on the first job screen', () => {
+    assert.match(plainSliceNote('filament', 60), /Export G-code/);
+    assert.doesNotMatch(plainSliceNote('filament', 60), /PATH|CLI/);
+    assert.match(plainSliceNote('resin', 400), /Export SL1/);
+    assert.doesNotMatch(plainSliceNote('resin', 400), /Moonraker|SL1S/);
+    assert.doesNotMatch(plainSliceNote('mill', 6), /GRBL/);
+    assert.doesNotMatch(plainSliceNote('laser', 1), /GRBL|NodeStudio does not send/);
   });
 });

@@ -13,7 +13,7 @@ import { meshTo3mf, meshToStl } from './geometry/mesh-files';
 import type { CompiledMesh, GeometryNotice } from './geometry/mesh';
 import { compensateShrinkage, shrinkageSliceNote } from './geometry/shrinkage';
 import { bedNotices, featureNotices } from './geometry/process-rules';
-import { jobFromKinematics, libraryForJob, meshyHint, type MakerJob } from './job';
+import { jobFromKinematics, libraryForJob, meshyHint, plainSliceNote, type MakerJob } from './job';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
@@ -925,9 +925,13 @@ export function App() {
           onInvalid={(message) => setProfileError(message || null)}
           canSlice={Boolean(mesh) && !compiling}
           slicing={slice.busy}
-          sliceNote={[slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
-            .filter((item) => item && item.length > 0)
-            .join(' ')}
+          sliceNote={
+            simple && slice.plan
+              ? [plainSliceNote(job, slice.plan.layers.length), slice.error].filter((item) => item && item.length > 0).join(' ')
+              : [slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
+                  .filter((item) => item && item.length > 0)
+                  .join(' ')
+          }
           onSlice={() => void onSlice()}
           link={link}
           onLink={(next) => {
@@ -1022,7 +1026,7 @@ export function App() {
               onAdd={(kind: SampleKind) => void importSample(kind)}
               onImportFile={() => void importStlFile()}
               profile={profile}
-              motionNote={slice.plan ? timeNote(profile, slice.plan) : ''}
+              motionNote={!simple && slice.plan ? timeNote(profile, slice.plan) : ''}
               resinLayers={slice.resinLayers}
               previewMesh={printMesh}
             />
