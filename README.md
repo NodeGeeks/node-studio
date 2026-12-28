@@ -1,6 +1,6 @@
 # NodeStudio
 
-Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. The hobby path is download, open, pick the job, and finish one part. A public download link is not published yet.
+Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. The hobby path is download, open, pick the job, and finish one part.
 
 This repository is the monorepo for that app and its AWS backend: shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
 
@@ -14,6 +14,15 @@ packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 ## Hobby path
 
 Download NodeStudio, open the window, pick Print, Mill, or Laser, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
+
+Desktop installers are GitHub Release assets for `v0.1.0`:
+
+- Windows: [NodeStudio-0.1.0-windows-x64.exe](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-windows-x64.exe)
+- Mac Apple silicon: [NodeStudio-0.1.0-mac-arm64.dmg](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-mac-arm64.dmg)
+- Mac Intel: [NodeStudio-0.1.0-mac-x64.dmg](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-mac-x64.dmg)
+- Linux: [NodeStudio-0.1.0-linux-x86_64.AppImage](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-linux-x86_64.AppImage)
+
+`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release.
 
 ## Advanced note
 
@@ -71,7 +80,7 @@ The Bedrock client is constructed from the Lambda environment. Model ids are not
 
 ## Desktop
 
-`packages/desktop` is the Electron app (`contextIsolation: true`, `nodeIntegration: false`). From the repo root, before any AWS deploy:
+`packages/desktop` is the Electron app (`contextIsolation: true`, `nodeIntegration: false`). Hobby makers use the release download. From the repo root, before any AWS deploy:
 
 ```bash
 npm install
