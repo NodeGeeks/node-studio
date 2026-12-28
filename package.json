@@ -11,7 +11,11 @@
     "typecheck": "npm run build -w @nodestudio/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @nodestudio/shared && npm run test --workspaces --if-present",
     "synth": "npm run build -w @nodestudio/shared && npm run synth -w @nodestudio/infra",
-    "build": "npm run build -w @nodestudio/shared && npm run build -w @nodestudio/backend && npm run build -w @nodestudio/infra && npm run build -w @nodestudio/desktop"
+    "build": "npm run build -w @nodestudio/shared && npm run build -w @nodestudio/backend && npm run build -w @nodestudio/infra && npm run build -w @nodestudio/desktop",
+    "dist": "npm run dist -w @nodestudio/desktop",
+    "dist:linux": "npm run dist:linux -w @nodestudio/desktop",
+    "dist:win": "npm run dist:win -w @nodestudio/desktop",
+    "dist:mac": "npm run dist:mac -w @nodestudio/desktop"
   },
   "engines": {
     "node": ">=22"

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 out/
+release/
 cdk.out/
 cdk.context.json
 nodestudio.config.json

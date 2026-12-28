@@ -9,6 +9,8 @@ const root = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   main: {
     build: {
+      // Bundle the workspace package so a packaged app does not need the monorepo.
+      externalizeDeps: { exclude: ['@nodestudio/shared'] },
       rollupOptions: {
         input: {
           index: resolve(root, 'electron/main.ts'),
