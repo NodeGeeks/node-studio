@@ -1,6 +1,6 @@
 # NodeStudio
 
-Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. The hobby path is download, open, pick the job, and finish one part.
+Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. Then pick the brand and the model. The hobby path is download, open, pick the job, and finish one part.
 
 This repository is the monorepo for that app and its AWS backend: shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
 
@@ -13,7 +13,7 @@ packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 
 ## Hobby path
 
-Download NodeStudio, open the window, pick Print, Mill, or Laser, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
+Download NodeStudio, open the window, pick Print, Mill, or Laser, then pick the brand and the model, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
 
 Desktop installers are on the [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest):
 
@@ -93,7 +93,7 @@ No config file is required. The header shows **Local bypass**. Chat and **Genera
 
 **Slice** compiles the current mesh. If `orca-slicer` or `prusa-slicer` is on `PATH`, an FDM profile is sliced with that CLI (OrcaSlicer first, then PrusaSlicer) and the G-code layers draw on the bed. If neither binary is installed, the window says so and shows a local slice plan instead. MSLA slices the mesh into layer images. Burn-in layers stay at the burn-in exposure, transition layers fade to the normal exposure, and the time estimate adds a lift and a return. Anti-aliasing is Off, Smooth, Sharpen, or Contrast, and the layer preview shows that mask. **Export SL1** writes a Prusa SL1 archive: a zip of `config.ini` and one 8-bit grayscale PNG per layer. Original Prusa SL1 reads a 1440×2560 `.sl1` file (`printerModel` `SL1`). Original Prusa SL1S SPEED reads a 1620×2560 `.sl1s` file (`printerModel` `SL1S`). The firmware fades after the first layer, so a longer burn-in run is in the preview and the time estimate, and the note says so. The FDM slicer is not called. PrusaLink can receive the SL1 archive. ChiTu SDCP does not.
 
-Saved profiles live in the Electron user-data file `machine-state.json`. The list includes the default FDM bed, the default MSLA vat, a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev), a default CNC mill (300 × 180 × 45 mm), and a default laser (400 × 400 × 40 mm). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA, CNC, and LASER. **Material shrinkage** is a percent on both FDM and MSLA. At 0 the mesh is unchanged. Above 0, slice and export grow every axis by `1 / (1 - percent/100)` so the printed part matches the design. Clearance stays its own millimetre offset. Mill and laser jobs do not apply shrinkage, nozzle walls, or resin pixel rules.
+Saved profiles live in the Electron user-data file `machine-state.json`. First open asks for a brand, then a model. Filament brands include Bambu Lab, Prusa, Creality, Elegoo, Anycubic, FlashForge, QIDI, Sovol, Voron, UltiMaker, Raise3D, Snapmaker, and AnkerMake. Resin brands include Elegoo, Anycubic, Phrozen, Prusa, Formlabs, and Creality. Mill brands include Carbide 3D, Onefinity, Genmitsu, Sienci, Inventables, Makera, and Tormach. Laser brands include xTool, Glowforge, Ortur, Atomstack, Creality, Sculpfun, LONGER, Snapmaker, OMTech, and Thunder Laser. Each model loads its published build volume and the settings that machine uses. Filament and resin stay separate. Resin has no nozzle and does not use filament wall rules. Custom machines stay available, including a tall gantry (600 × 600 × 1500 mm, X ball screw at 20 mm/rev, Y belt, Z ball screw at 10 mm/rev). Each axis is a belt, lead screw, or ball screw. Screw axes store pitch. The nozzle field is hidden on MSLA, CNC, and LASER. **Material shrinkage** is a percent on both FDM and MSLA. At 0 the mesh is unchanged. Above 0, slice and export grow every axis by `1 / (1 - percent/100)` so the printed part matches the design. Clearance stays its own millimetre offset. Mill and laser jobs do not apply shrinkage, nozzle walls, or resin pixel rules.
 
 **Printer connection** picks a LAN protocol. The desktop process opens the socket. The panel shows Connected, Printing with progress when the printer reports it, or Disconnected when the printer does not answer. A refused start stays Disconnected and does not show a running print. A camera URL (MJPEG or a snapshot) sits beside that status. When the printer exposes a snapshot the window can read, that picture is shown too. An offline printer or camera does not block the rest of the window.
 
@@ -120,14 +120,14 @@ After **Slice**, the layer slider shows a filled picture of that layer. On FDM t
 
 **LASER** generates an engrave or cut path from the same model. Power is the GRBL S value, with speed and pass count. Engrave uses `M4`. Cut uses `M3`. **Export G-code** writes a GRBL laser file on this computer. NodeStudio does not send mill or laser jobs over the network.
 
-Local defaults:
+A chosen model loads that machine's published defaults. A Bambu Lab P1S is 256 × 256 × 256 mm with a 0.4 mm nozzle. An Elegoo Saturn 4 Ultra is a 218.88 × 122.88 × 220 mm vat at 24 µm XY. A Carbide 3D Shapeoko 5 Pro 4×4 is 1237 × 1237 × 155 mm. An xTool S1 is 498 × 319 × 42 mm. Custom still starts from the local fallback for that job:
 
 - **FDM:** 220 × 220 × 250 mm bed, 0.4 mm nozzle. Feature warnings and Meshy use a 2 × nozzle wall.
 - **MSLA:** 150 × 80 × 175 mm bed, 35 µm XY resolution. Resin has no nozzle. Feature warnings and Meshy use one pixel in XY and `minLayerHeightMm` in Z. The shared schema still requires `nozzleDiameterMm`, so the MSLA default stores a nominal 0.05 mm that the bed, the rules, and the UI do not treat as a nozzle.
 - **CNC:** 300 × 180 × 45 mm work area, 3.175 mm tool, 1 mm stepdown, 800 mm/min feed. Feature warnings use the tool diameter.
 - **LASER:** 400 × 400 × 40 mm work area, engrave mode, S800, 1200 mm/min.
 
-Switching FDM / MSLA / CNC / LASER restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place. Custom machines are saved with **Save as new**.
+Switching FDM / MSLA / CNC / LASER restores that kinematics' profile and rescales the bed. The build-volume fields rescale the current bed in place. Custom machines are saved with **Save as new**. Show advanced still reveals the full controls.
 
 To call a deployed stack, copy `packages/desktop/nodestudio.config.example.json` to `nodestudio.config.json` in the working directory (or the Electron userData directory) and fill in the CloudFormation outputs:
 

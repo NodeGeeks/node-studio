@@ -31,8 +31,8 @@
         <p class="lede">
           NodeStudio is a desktop app for filament prints, resin prints, mill
           jobs, and laser jobs. Download it, open the window, choose Print,
-          Mill, or Laser, then slice or generate a path. Meshy is the design
-          assistant.
+          Mill, or Laser, then pick the brand and the model, then slice or
+          generate a path. Meshy is the design assistant.
         </p>
         <div class="downloads" id="download">
           <a href="https://github.com/NodeGeeks/node-studio/releases/tag/latest">
@@ -125,52 +125,62 @@
         <h2>FDM, resin, mill, and laser</h2>
         <p>
           First open asks Print, Mill, or Laser. Print then asks Filament or
-          Resin. Show advanced can still switch FDM, MSLA, CNC, or LASER.
-          Saved profiles include Default FDM, Default MSLA, Tall gantry,
-          Default CNC mill, and Default laser.
+          Resin. Then pick the brand and the model. Filament lists FDM brands
+          such as Bambu Lab, Prusa, Creality, and Elegoo. Resin lists MSLA
+          brands such as Elegoo, Anycubic, Phrozen, Prusa, and Formlabs. Mill
+          lists Carbide 3D, Onefinity, Genmitsu, and others. Laser lists
+          xTool, Glowforge, Ortur, and others. Each model loads its published
+          build volume and the settings that machine uses. Custom machines
+          stay available. Show advanced can still switch FDM, MSLA, CNC, or
+          LASER.
         </p>
         <div class="split">
           <article class="card">
             <p class="kicker fdm">FDM</p>
             <h3>Filament</h3>
             <p>
-              The default FDM bed is 220 × 220 × 250 mm with a 0.4 mm nozzle.
-              Wall warnings use 2 × nozzle diameter. Print settings are speed,
-              hotend temperature, and bed temperature. Slice uses OrcaSlicer or
-              PrusaSlicer when one of those is on PATH. Otherwise the bed shows
-              a local slice plan.
+              A chosen filament model loads that printer's published bed and
+              nozzle. A Bambu Lab P1S is 256 × 256 × 256 mm with a 0.4 mm
+              nozzle. Wall warnings use 2 × nozzle diameter. Print settings
+              are speed, hotend temperature, and bed temperature. Slice uses
+              OrcaSlicer or PrusaSlicer when one of those is on PATH.
+              Otherwise the bed shows a local slice plan.
             </p>
           </article>
           <article class="card">
             <p class="kicker msla">MSLA</p>
             <h3>Resin</h3>
             <p>
-              The default MSLA vat is 150 × 80 × 175 mm with 35 µm XY
-              resolution. Resin has no nozzle. Print settings are burn-in
-              layers and exposure, transition layers, normal exposure, lift
-              height, lift speed, and anti-aliasing. Slice writes layer images.
-              Export SL1 writes a Prusa SL1 archive.
+              A chosen resin model loads that printer's published vat and XY
+              resolution. An Elegoo Saturn 4 Ultra is 218.88 × 122.88 × 220 mm
+              at 24 µm XY. Resin has no nozzle and does not use filament wall
+              rules. Print settings are burn-in layers and exposure,
+              transition layers, normal exposure, lift height, lift speed, and
+              anti-aliasing. Slice writes layer images. Export SL1 writes a
+              Prusa SL1 archive.
             </p>
           </article>
           <article class="card">
             <p class="kicker cnc">CNC</p>
             <h3>Mill</h3>
             <p>
-              The default mill work area is 300 × 180 × 45 mm with a 3.175 mm
-              tool. Tool diameter, stepdown, feed, plunge, safe Z, and cut
-              depth stay with the mill profile. Generate path builds a 2.5D
-              pocket and contour from the model on the plate. Export G-code
-              writes a GRBL mill file on this computer.
+              A chosen mill model loads that machine's published work area.
+              A Carbide 3D Shapeoko 5 Pro 4×4 is 1237 × 1237 × 155 mm. Tool
+              diameter, stepdown, feed, plunge, safe Z, and cut depth stay
+              with the mill profile. Generate path builds a 2.5D pocket and
+              contour from the model on the plate. Export G-code writes a
+              GRBL mill file on this computer.
             </p>
           </article>
           <article class="card">
             <p class="kicker laser">LASER</p>
             <h3>Engrave or cut</h3>
             <p>
-              The default laser work area is 400 × 400 × 40 mm. Mode is
-              Engrave or Cut. Power is the GRBL S value, with speed and pass
-              count. Engrave uses M4 and the silhouette. Cut uses M3 and the
-              outline. Export G-code writes a GRBL laser file on this computer.
+              A chosen laser model loads that machine's published work area.
+              An xTool S1 is 498 × 319 × 42 mm. Mode is Engrave or Cut. Power
+              is the GRBL S value, with speed and pass count. Engrave uses M4
+              and the silhouette. Cut uses M3 and the outline. Export G-code
+              writes a GRBL laser file on this computer.
             </p>
           </article>
         </div>
@@ -258,11 +268,13 @@
       <section>
         <h2>Custom machines</h2>
         <p>
-          Saved profiles include the default FDM bed, the default MSLA vat, a
-          tall gantry, the default CNC mill, and the default laser. Each axis
-          is a belt, a lead screw, or a ball screw. Screw axes store pitch in
-          millimetres per revolution. A linear bearing guides the carriage.
-          Pitch is the screw. Save as new copies the active profile.
+          Custom stays on the first-run path after the brand list. Saved
+          profiles can still include a tall gantry and a machine you set
+          yourself. Each axis is a belt, a lead screw, or a ball screw.
+          Screw axes store pitch in millimetres per revolution. A linear
+          bearing guides the carriage. Pitch is the screw. Save as new
+          copies the active profile. Show advanced still reveals the full
+          controls.
         </p>
         <div class="card">
           <p class="kicker fdm">Tall gantry</p>

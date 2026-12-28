@@ -30,9 +30,9 @@
         <h1>Open the app, pick the job, finish one part.</h1>
         <p class="lede">
           This is the first path. Download NodeStudio, open the window, choose
-          Print, Mill, or Laser, then slice or generate a path. You do not
-          clone a repository, and you do not type commands. The assistant is
-          Meshy.
+          Print, Mill, or Laser, then pick the brand and the model, then slice
+          or generate a path. You do not clone a repository, and you do not
+          type commands. The assistant is Meshy.
         </p>
       </section>
 
@@ -85,31 +85,35 @@
             Choose <strong>Print</strong>, <strong>Mill</strong>, or
             <strong>Laser</strong>. If you pick Print, choose
             <strong>Filament</strong> or <strong>Resin</strong>. Then pick the
-            machine. Default FDM, Default MSLA, Default CNC mill, and Default
-            laser are ready for a first job. Tall gantry and Custom stay
-            available when you need them.
+            brand, then the model. The model loads that machine's published
+            build volume and settings. Custom stays available, including a
+            1500 mm Z ball-screw gantry on filament.
           </p>
           <p>
-            <strong>Filament.</strong> The left panel is Printer. The default
-            bed is 220 × 220 × 250 mm. Slice is the main button. Export
-            G-code writes the print file. Connect a printer is optional.
+            <strong>Filament.</strong> The left panel is Printer. Pick a
+            brand such as Bambu Lab or Prusa, then the model. A P1S bed is
+            256 × 256 × 256 mm. Slice is the main button. Export G-code
+            writes the print file. Connect a printer is optional.
           </p>
           <p>
-            <strong>Resin.</strong> The left panel is Printer. The default vat
-            is 150 × 80 × 175 mm. Resin has no nozzle. Slice is the main
-            button. Export SL1 writes the resin file. Supports are not in
-            this window yet.
+            <strong>Resin.</strong> The left panel is Printer. Pick a brand
+            such as Elegoo or Anycubic, then the model. A Saturn 4 Ultra vat
+            is 218.88 × 122.88 × 220 mm. Resin has no nozzle. Slice is the
+            main button. Export SL1 writes the resin file. Supports are not
+            in this window yet.
           </p>
           <p>
-            <strong>Mill.</strong> The left panel is Machine. The default work
-            area is 300 × 180 × 45 mm. Generate path is the main button.
-            Export G-code writes a file you run in a mill sender.
+            <strong>Mill.</strong> The left panel is Machine. Pick a brand
+            such as Carbide 3D or Onefinity, then the model. A Shapeoko 5 Pro
+            4×4 work area is 1237 × 1237 × 155 mm. Generate path is the main
+            button. Export G-code writes a file you run in a mill sender.
           </p>
           <p>
-            <strong>Laser.</strong> The left panel is Machine. The default
-            work area is 400 × 400 × 40 mm. Choose Engrave or Cut, set power
-            and speed, then Generate path. Export G-code writes a file you
-            run on the laser.
+            <strong>Laser.</strong> The left panel is Machine. Pick a brand
+            such as xTool or Glowforge, then the model. An xTool S1 work
+            area is 498 × 319 × 42 mm. Choose Engrave or Cut, set power and
+            speed, then Generate path. Export G-code writes a file you run
+            on the laser.
           </p>
           <p>
             Change job stays in the header if you later want a different
@@ -146,7 +150,7 @@
       <section>
         <h2>You are done when</h2>
         <ul>
-          <li>You picked Print, Mill, or Laser, and Print then Filament or Resin.</li>
+          <li>You picked Print, Mill, or Laser, Print then Filament or Resin, then the brand and the model.</li>
           <li>A sample or your STL is on the plate.</li>
           <li>Slice has drawn layers, or Generate path has drawn a mill or laser path.</li>
           <li>Export wrote the file that machine reads, or a connected printer received the print.</li>
