@@ -1,6 +1,6 @@
 {
   "name": "@nodestudio/desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Electron desktop app: node canvas, Meshy, printer profiles, local slicer, and LAN printer connections.",
