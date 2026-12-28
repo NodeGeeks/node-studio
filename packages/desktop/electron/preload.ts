@@ -79,6 +79,21 @@ const api: NodeStudioAPI = {
       ipcRenderer.removeListener(ipcChannels.authCallback, listener);
     };
   },
+  getUpdateSettings: () => ipcRenderer.invoke(ipcChannels.updateSettings),
+  setLookForUpdatesOnOpen: (lookOnOpen) => ipcRenderer.invoke(ipcChannels.updateLook, lookOnOpen),
+  checkForUpdates: () => ipcRenderer.invoke(ipcChannels.updateCheck),
+  downloadUpdate: () => ipcRenderer.invoke(ipcChannels.updateDownload),
+  installUpdate: () => ipcRenderer.invoke(ipcChannels.updateInstall),
+  openReleasePage: () => ipcRenderer.invoke(ipcChannels.updateOpenRelease),
+  onUpdateStatus: (handler) => {
+    const listener = (_event: IpcRendererEvent, status: unknown) => {
+      if (typeof status === 'object' && status !== null) handler(status as Parameters<typeof handler>[0]);
+    };
+    ipcRenderer.on(ipcChannels.updateStatus, listener);
+    return () => {
+      ipcRenderer.removeListener(ipcChannels.updateStatus, listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('nodeStudioAPI', api);

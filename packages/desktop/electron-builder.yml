@@ -12,6 +12,11 @@ asarUnpack:
   - '**/*.wasm'
 npmRebuild: false
 electronVersion: 35.7.5
+publish:
+  provider: github
+  owner: NodeGeeks
+  repo: node-studio
+  releaseType: release
 linux:
   target:
     - AppImage
@@ -24,6 +29,8 @@ win:
   target:
     - nsis
   artifactName: NodeStudio-${version}-windows-${arch}.${ext}
+  # Builds are unsigned. Skip Authenticode checks so an asked-for update can install.
+  verifyUpdateCodeSignature: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -32,6 +39,7 @@ nsis:
 mac:
   target:
     - dmg
+    - zip
   category: public.app-category.graphics-design
   artifactName: NodeStudio-${version}-mac-${arch}.${ext}
   identity: null

@@ -29,6 +29,15 @@ import {
 } from '../src/printer/session';
 import { disconnectedMonitor, isPrinterProtocol } from '../src/printer/types';
 import { sliceWithSidecar } from './slicer-host';
+import {
+  checkForAppUpdates,
+  checkOnOpenIfEnabled,
+  downloadAppUpdate,
+  installAppUpdate,
+  openReleasePage,
+  readUpdateSettings,
+  writeUpdateSettings,
+} from './updates';
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL = 'nodestudio';
@@ -425,6 +434,20 @@ function registerIpc(): void {
   ipcMain.handle(ipcChannels.clearSession, async () => {
     await rm(sessionPath(), { force: true });
   });
+
+  ipcMain.handle(ipcChannels.updateSettings, () => readUpdateSettings());
+
+  ipcMain.handle(ipcChannels.updateLook, async (_event, lookOnOpen: unknown) => {
+    return writeUpdateSettings({ lookOnOpen: lookOnOpen === true });
+  });
+
+  ipcMain.handle(ipcChannels.updateCheck, () => checkForAppUpdates());
+
+  ipcMain.handle(ipcChannels.updateDownload, (event) => downloadAppUpdate(event.sender));
+
+  ipcMain.handle(ipcChannels.updateInstall, (event) => installAppUpdate(event.sender));
+
+  ipcMain.handle(ipcChannels.updateOpenRelease, () => openReleasePage());
 }
 
 try {
@@ -463,9 +486,14 @@ if (!hasLock) {
     });
     const win = createWindow();
     win.webContents.on('did-finish-load', () => {
-      if (!queuedAuthUrl) return;
-      win.webContents.send(ipcChannels.authCallback, queuedAuthUrl);
-      queuedAuthUrl = undefined;
+      if (queuedAuthUrl) {
+        win.webContents.send(ipcChannels.authCallback, queuedAuthUrl);
+        queuedAuthUrl = undefined;
+      }
+      void checkOnOpenIfEnabled().then((status) => {
+        if (!status || win.isDestroyed()) return;
+        win.webContents.send(ipcChannels.updateStatus, status);
+      });
     });
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

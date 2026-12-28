@@ -1,6 +1,7 @@
 import type { PrinterProfile } from '@nodestudio/shared';
 import type { DiscoveredPrinter, PrinterMonitorState, PrinterProtocol, PrinterTarget } from './printer/types';
 import type { PrintControl, PrintJobResult } from './printer/types';
+import type { UpdateSettings, UpdateStatus } from './updates';
 
 /** IPC channels shared by the Electron main process and the preload bridge. */
 export const ipcChannels = {
@@ -29,6 +30,13 @@ export const ipcChannels = {
   readSession: 'session:read',
   writeSession: 'session:write',
   clearSession: 'session:clear',
+  updateSettings: 'updates:settings',
+  updateLook: 'updates:look',
+  updateCheck: 'updates:check',
+  updateDownload: 'updates:download',
+  updateInstall: 'updates:install',
+  updateOpenRelease: 'updates:open-release',
+  updateStatus: 'updates:status',
 } as const;
 
 export interface SaveProjectResult {
@@ -152,4 +160,13 @@ export interface NodeStudioAPI {
   writeSession: (plainText: string) => Promise<boolean>;
   clearSession: () => Promise<void>;
   onAuthCallback: (handler: (url: string) => void) => () => void;
+  getUpdateSettings: () => Promise<UpdateSettings>;
+  setLookForUpdatesOnOpen: (lookOnOpen: boolean) => Promise<UpdateSettings>;
+  checkForUpdates: () => Promise<UpdateStatus>;
+  downloadUpdate: () => Promise<UpdateStatus>;
+  installUpdate: () => Promise<UpdateStatus>;
+  openReleasePage: () => Promise<void>;
+  onUpdateStatus: (handler: (status: UpdateStatus) => void) => () => void;
 }
+
+export type { UpdateSettings, UpdateStatus };

@@ -18,13 +18,22 @@ jobs:
         include:
           - os: ubuntu-latest
             args: --linux --x64
-            files: packages/desktop/release/*.AppImage
+            files: |
+              packages/desktop/release/*.AppImage
+              packages/desktop/release/latest-linux.yml
           - os: windows-latest
             args: --win --x64
-            files: packages/desktop/release/*.exe
+            files: |
+              packages/desktop/release/*.exe
+              packages/desktop/release/*.exe.blockmap
+              packages/desktop/release/latest.yml
           - os: macos-latest
             args: --mac --arm64 --x64
-            files: packages/desktop/release/*.dmg
+            files: |
+              packages/desktop/release/*.dmg
+              packages/desktop/release/*.zip
+              packages/desktop/release/*.zip.blockmap
+              packages/desktop/release/latest-mac.yml
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -22,7 +22,9 @@ Desktop installers are GitHub Release assets for `v0.1.0`:
 - Mac Intel: [NodeStudio-0.1.0-mac-x64.dmg](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-mac-x64.dmg)
 - Linux: [NodeStudio-0.1.0-linux-x86_64.AppImage](https://github.com/NodeGeeks/node-studio/releases/download/v0.1.0/NodeStudio-0.1.0-linux-x86_64.AppImage)
 
-`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release.
+`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release. Future tags also upload the update files electron-updater needs (`latest.yml`, `latest-linux.yml`, `latest-mac.yml`, and the Mac zip). The v0.1.0 assets stay as they are.
+
+Looking for a new version is optional and starts off. After a job is chosen, **Updates** holds that setting and **Check for updates**. NodeStudio asks before it downloads or installs. Windows and Mac builds are unsigned, so those computers may ask you to confirm.
 
 ## Advanced note
 
