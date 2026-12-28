@@ -5,6 +5,7 @@ import { FirstRun } from './components/FirstRun';
 import { Meshy } from './components/Meshy';
 import { NodeCanvas } from './components/NodeCanvas';
 import { PrinterPanel } from './components/PrinterPanel';
+import { UpdatesPanel } from './components/UpdatesPanel';
 import { Viewport } from './components/Viewport';
 import { createDesignClient } from './design/client';
 import { compileNodeGraph } from './geometry/compile-graph';
@@ -16,6 +17,7 @@ import { bedNotices, featureNotices } from './geometry/process-rules';
 import { jobFromKinematics, libraryForJob, meshyHint, plainSliceNote, type MakerJob } from './job';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
+import type { UpdateStatus } from './updates';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
 import type { DiscoveredPrinter, PrinterTarget } from './printer/types';
 import { parseProject, serializeProject } from './project-file';
@@ -117,6 +119,10 @@ export function App() {
   const [customMachine, setCustomMachine] = useState(seeded.customMachine);
   const [changingJob, setChangingJob] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [lookOnOpen, setLookOnOpen] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [machineReady, setMachineReady] = useState(false);
   const [watching, setWatching] = useState(false);
   const [monitor, setMonitor] = useState<PrinterMonitorState>(() => disconnectedMonitor('Disconnected.'));
@@ -296,6 +302,45 @@ export function App() {
     }, 250);
     return () => window.clearTimeout(handle);
   }, [api, library, link, job, advanced, graphOpen, customMachine, machineReady]);
+
+  useEffect(() => {
+    if (!api?.getUpdateSettings) return undefined;
+    let cancel = false;
+    void api.getUpdateSettings().then((settings) => {
+      if (cancel) return;
+      setLookOnOpen(settings.lookOnOpen);
+      if (settings.lookOnOpen) {
+        setUpdateBusy(true);
+        void api.checkForUpdates()
+          .then((status) => {
+            if (!cancel) setUpdateStatus(status);
+          })
+          .catch(() => {
+            if (!cancel) {
+              setUpdateStatus({
+                phase: 'error',
+                currentVersion: '',
+                latestVersion: null,
+                message: 'Could not check for a new version. Try again later.',
+                canDownload: false,
+                canInstall: false,
+                canOpenRelease: true,
+              });
+            }
+          })
+          .finally(() => {
+            if (!cancel) setUpdateBusy(false);
+          });
+      }
+    });
+    const stop = api.onUpdateStatus?.((status) => {
+      if (!cancel) setUpdateStatus(status);
+    });
+    return () => {
+      cancel = true;
+      stop?.();
+    };
+  }, [api]);
 
   useEffect(() => {
     setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
@@ -816,6 +861,74 @@ export function App() {
             />
           ) : null}
           <ToolbarButton onClick={() => setChangingJob(true)}>Change job</ToolbarButton>
+          <div className="relative">
+            <ToolbarButton onClick={() => setUpdatesOpen((current) => !current)}>Updates</ToolbarButton>
+            {updatesOpen ? (
+              <UpdatesPanel
+                lookOnOpen={lookOnOpen}
+                status={updateStatus}
+                busy={updateBusy}
+                onClose={() => setUpdatesOpen(false)}
+                onLookOnOpen={(next) => {
+                  setLookOnOpen(next);
+                  if (!api?.setLookForUpdatesOnOpen) return;
+                  void api.setLookForUpdatesOnOpen(next).then((settings) => {
+                    setLookOnOpen(settings.lookOnOpen);
+                    if (!settings.lookOnOpen) {
+                      setUpdateStatus(null);
+                      return;
+                    }
+                    setUpdateBusy(true);
+                    void api.checkForUpdates()
+                      .then(setUpdateStatus)
+                      .catch(() => {
+                        setUpdateStatus({
+                          phase: 'error',
+                          currentVersion: '',
+                          latestVersion: null,
+                          message: 'Could not check for a new version. Try again later.',
+                          canDownload: false,
+                          canInstall: false,
+                          canOpenRelease: true,
+                        });
+                      })
+                      .finally(() => setUpdateBusy(false));
+                  });
+                }}
+                onCheck={() => {
+                  if (!api?.checkForUpdates) return;
+                  setUpdateBusy(true);
+                  void api.checkForUpdates()
+                    .then(setUpdateStatus)
+                    .catch(() => {
+                      setUpdateStatus({
+                        phase: 'error',
+                        currentVersion: '',
+                        latestVersion: null,
+                        message: 'Could not check for a new version. Try again later.',
+                        canDownload: false,
+                        canInstall: false,
+                        canOpenRelease: true,
+                      });
+                    })
+                    .finally(() => setUpdateBusy(false));
+                }}
+                onDownload={() => {
+                  if (!api?.downloadUpdate) return;
+                  setUpdateBusy(true);
+                  void api.downloadUpdate().then(setUpdateStatus).finally(() => setUpdateBusy(false));
+                }}
+                onInstall={() => {
+                  if (!api?.installUpdate) return;
+                  setUpdateBusy(true);
+                  void api.installUpdate().then(setUpdateStatus).finally(() => setUpdateBusy(false));
+                }}
+                onOpenRelease={() => {
+                  void api?.openReleasePage();
+                }}
+              />
+            ) : null}
+          </div>
           <ToolbarButton
             onClick={() => {
               setAdvanced((current) => {
