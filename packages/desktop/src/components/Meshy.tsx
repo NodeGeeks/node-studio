@@ -21,12 +21,16 @@ export function Meshy({
   disabled,
   signedIn,
   onGraph,
+  hint,
+  plain = false,
 }: {
   profile: PrinterProfile;
   client: DesignClient;
   disabled?: boolean;
   signedIn: boolean;
   onGraph: (graph: NodeGraph) => void;
+  hint?: string;
+  plain?: boolean;
 }) {
   const [messages, setMessages] = useState<TranscriptItem[]>([]);
   const [draft, setDraft] = useState('');
@@ -40,7 +44,7 @@ export function Meshy({
   const kinematicsRef = useRef(profile.kinematics);
   const floor = featureFloor(profile);
   const volume = `${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm`;
-  const hint =
+  const technicalHint =
     profile.kinematics === 'MSLA'
       ? `MSLA vat ${volume}. ${profile.xyResolutionMicrons} µm XY, layers from ${profile.minLayerHeightMm} mm. Resin has no nozzle.`
       : profile.kinematics === 'CNC'
@@ -48,6 +52,7 @@ export function Meshy({
         : profile.kinematics === 'LASER'
           ? `Laser work area ${volume}. ${profile.laserMode}, S${profile.laserPowerS}, ${profile.laserSpeedMmMin} mm/min. No nozzle.`
           : `FDM bed ${volume}. Wall floor ${floor.minXyMm} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`;
+  const shownHint = hint ?? technicalHint;
 
   useEffect(() => {
     const list = listRef.current;
@@ -186,7 +191,13 @@ export function Meshy({
     }
   }
 
-  const modeLabel = client.mode === 'mock' ? 'Local mock' : 'Live API';
+  const modeLabel = plain
+    ? client.mode === 'mock'
+      ? 'On this computer'
+      : 'Signed in'
+    : client.mode === 'mock'
+      ? 'Local mock'
+      : 'Live API';
 
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-[#3a342c] bg-[#1c1915]">
@@ -195,7 +206,7 @@ export function Meshy({
         <p className="mt-1 text-xs text-[#c4a36a]" data-design-mode={client.mode}>
           {modeLabel}
         </p>
-        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{hint}</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{shownHint}</p>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-live="polite">
         {messages.length === 0 ? (
@@ -222,7 +233,9 @@ export function Meshy({
         ))}
       </div>
       {!signedIn ? (
-        <p className="px-3 pb-1 text-xs text-[#b3a89a]">Sign in to use Meshy, or choose local bypass.</p>
+        <p className="px-3 pb-1 text-xs text-[#b3a89a]">
+          {plain ? 'Sign in to use Meshy with your account.' : 'Sign in to use Meshy, or choose local bypass.'}
+        </p>
       ) : null}
       {error ? <p className="px-3 pb-1 text-xs text-[#e07a5f]">{error}</p> : null}
       <form

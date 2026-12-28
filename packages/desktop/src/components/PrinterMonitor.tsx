@@ -76,6 +76,7 @@ export function PrinterMonitor({
   sending,
   cameraSnapshot,
   discovered,
+  simple = false,
   onLink,
   onConnect,
   onDisconnect,
@@ -92,6 +93,7 @@ export function PrinterMonitor({
   sending: boolean;
   cameraSnapshot: string | null;
   discovered: DiscoveredPrinter[];
+  simple?: boolean;
   onLink: (link: PrinterLink) => void;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -100,18 +102,54 @@ export function PrinterMonitor({
   onPause: () => void;
   onResume: () => void;
 }) {
+  const [connectOpen, setConnectOpen] = useState(!simple);
+  const [optionsOpen, setOptionsOpen] = useState(!simple);
+  const hostReady = link.host.trim().length > 0;
   const manual = parseCameraUrl(link.cameraUrl);
   const cameraMessage = link.cameraUrl.trim().length > 0 && !manual.ok ? manual.message : null;
   const cameraUrl = manual.ok ? manual.url : (monitor.cameraUrl ?? '');
   const sendLabel = resin && link.protocol === 'prusalink' ? 'Send SL1' : 'Send print';
   const showSend = link.protocol === 'prusalink' ? true : !resin && link.protocol !== 'sdcp';
 
+  if (simple && !connectOpen) {
+    return (
+      <section className="space-y-2">
+        <button
+          type="button"
+          data-connect-printer
+          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+          onClick={() => setConnectOpen(true)}
+        >
+          Connect a printer
+        </button>
+        <p className="text-xs leading-relaxed text-[#b3a89a]">Optional. You can export the file and skip this.</p>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-2">
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Printer connection</h3>
-        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{protocolHelp(link.protocol)}</p>
+        {simple ? (
+          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">
+            {resin
+              ? 'Enter the printer address if this printer can take the resin file. Otherwise export SL1.'
+              : 'Enter the printer address on this network, then Connect.'}
+          </p>
+        ) : (
+          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{protocolHelp(link.protocol)}</p>
+        )}
       </div>
+      {simple && !optionsOpen ? (
+        <button
+          type="button"
+          className="text-xs text-[#c4a36a]"
+          onClick={() => setOptionsOpen(true)}
+        >
+          More connection options
+        </button>
+      ) : (
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Connection</span>
         <select
@@ -131,6 +169,7 @@ export function PrinterMonitor({
           ))}
         </select>
       </label>
+      )}
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Host</span>
         <input
@@ -141,6 +180,7 @@ export function PrinterMonitor({
           onChange={(event) => onLink({ ...link, host: event.target.value })}
         />
       </label>
+      {simple && !optionsOpen ? null : (
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Port</span>
         <input
@@ -157,6 +197,7 @@ export function PrinterMonitor({
           }}
         />
       </label>
+      )}
       {link.protocol === 'prusalink' ? (
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Username</span>
@@ -231,7 +272,9 @@ export function PrinterMonitor({
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a]"
+              data-printer-connect
+              className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
+              disabled={!hostReady}
               onClick={onConnect}
             >
               Connect
@@ -287,6 +330,8 @@ export function PrinterMonitor({
       {monitor.cameraNote && !cameraSnapshot && !manual.ok ? (
         <p className="text-xs leading-relaxed text-[#b3a89a]">{monitor.cameraNote}</p>
       ) : null}
+      {simple && !optionsOpen ? null : (
+        <>
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Camera URL</span>
         <input
@@ -299,6 +344,8 @@ export function PrinterMonitor({
       </label>
       {cameraMessage ? <p className="text-xs text-[#e07a5f]">{cameraMessage}</p> : null}
       <p className="text-xs text-[#b3a89a]">MJPEG or a snapshot. Shown beside the monitor. A dead camera stays on this panel.</p>
+        </>
+      )}
     </section>
   );
 }

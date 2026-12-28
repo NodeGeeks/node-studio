@@ -6,7 +6,7 @@
     <title>NodeStudio tutorial</title>
     <meta
       name="description"
-      content="Install NodeStudio, use local bypass, set a machine profile, add models, slice, generate a mill or laser path, export GRBL, connect a printer, and open the camera."
+      content="Open NodeStudio, pick Print, Mill, or Laser, finish one job, and export the file that machine reads."
     />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -27,242 +27,89 @@
     <main id="main">
       <section class="hero">
         <p class="kicker">Tutorial</p>
-        <h1>From a fresh clone to a sliced plate or a GRBL file.</h1>
+        <h1>Open the app, pick the job, finish one part.</h1>
         <p class="lede">
-          These steps follow the desktop app on <code>main</code>. You do not
-          need an AWS deploy. The window title is NodeStudio. The assistant is
+          This is the first path. Download NodeStudio, open the window, choose
+          Print, Mill, or Laser, then slice or generate a path. You do not
+          clone a repository, and you do not type commands. The assistant is
           Meshy.
         </p>
       </section>
 
       <ol class="steps">
         <li>
-          <h3>Install Node.js 22 or newer</h3>
+          <h3>Download NodeStudio</h3>
           <p>
-            NodeStudio needs Node.js 22 or newer and a display. Check the
-            version:
-          </p>
-          <pre><code>node -v</code></pre>
-          <p>
-            Clone the repository and open that folder. Git and npm must be
-            available on the same machine.
-          </p>
-          <pre><code>git clone https://github.com/NodeGeeks/node-studio.git
-cd node-studio</code></pre>
-        </li>
-
-        <li>
-          <h3>Install packages and start the app</h3>
-          <p>From the repository root:</p>
-          <pre><code>npm install
-npm run dev</code></pre>
-          <p>
-            <code>npm run dev</code> opens the Electron window. File dialogs
-            and printer sockets run in that window. Leave the terminal open
-            while you work.
+            Get the desktop app the way you get other maker software: a
+            download, then an installed window. A public download link is not
+            on this page yet.
           </p>
         </li>
 
         <li>
-          <h3>Stay on local bypass</h3>
+          <h3>Open the app</h3>
           <p>
-            With no <code>nodestudio.config.json</code>, the header says
-            <strong>Local bypass</strong>. The note under the header says
-            projects stay on this computer. Meshy says <strong>Local mock</strong>.
-            Chat and Generate Model on Plate do not call AWS.
-          </p>
-          <p>
-            Save and Open write a <code>.nodestudio</code> file on this disk.
-            You can finish this tutorial without signing in.
-          </p>
-          <p>
-            If a config file is present later, Use local bypass stays
-            available so the canvas and export still run.
+            Open NodeStudio. The window title is NodeStudio. The first time,
+            it asks which job you want. Later launches remember that choice.
           </p>
         </li>
 
         <li>
-          <h3>Pick a machine</h3>
+          <h3>Pick the job</h3>
           <p>
-            The left panel is Printer on FDM and MSLA, and Machine on CNC and
-            LASER. Saved profiles starts with Default FDM, Tall gantry,
-            Default MSLA, Default CNC mill, and Default laser. Click FDM,
-            MSLA, CNC, or LASER, or pick a saved profile.
-          </p>
-          <p><strong>FDM.</strong> Click FDM. The default bed is 220 × 220 × 250 mm. Nozzle diameter is shown. Print speed, hotend, and bed heat are the FDM print settings. Wall notes use 2 × the nozzle.</p>
-          <p><strong>MSLA.</strong> Click MSLA. The default vat is 150 × 80 × 175 mm. XY resolution is shown in microns. The nozzle field is hidden. Burn-in, transition, normal exposure, lift, and anti-aliasing are the resin print settings.</p>
-          <p><strong>CNC.</strong> Click CNC. The default mill work area is 300 × 180 × 45 mm. Tool diameter is 3.175 mm. Stepdown, feed, plunge, safe Z, and cut depth are the mill settings. The nozzle field is hidden. The path is a 2.5D pocket and contour.</p>
-          <p><strong>LASER.</strong> Click LASER. The default laser work area is 400 × 400 × 40 mm. Mode is Engrave or Cut. Power is the GRBL S value. Speed and passes sit with that mode. The nozzle field is hidden. Engrave uses M4 and the silhouette. Cut uses M3 and the outline.</p>
-          <p>
-            Change X, Y, and Z to rescale the bed. Each axis motion is Belt,
-            Lead screw, or Ball screw. A screw axis shows pitch in mm/rev. A
-            belt has no pitch.
+            Choose <strong>Print</strong>, <strong>Mill</strong>, or
+            <strong>Laser</strong>. If you pick Print, choose
+            <strong>Filament</strong> or <strong>Resin</strong>. Then pick the
+            machine. Default FDM, Default MSLA, Default CNC mill, and Default
+            laser are ready for a first job. Tall gantry and Custom stay
+            available when you need them.
           </p>
           <p>
-            Tall gantry is 600 × 600 × 1500 mm. X is a ball screw at 20 mm/rev,
-            Y is a belt, and Z is a ball screw at 10 mm/rev. Pick it from
-            Saved profiles when you want that machine.
+            <strong>Filament.</strong> The left panel is Printer. The default
+            bed is 220 × 220 × 250 mm. Slice is the main button. Export
+            G-code writes the print file. Connect a printer is optional.
           </p>
           <p>
-            Material shrinkage is a percent on FDM and MSLA. Leave it at 0 to
-            keep the design size. Raise it when the printed part shrinks.
-            Slice and export then grow the mesh. Clearance stays a separate
-            millimetre value. Mill and laser jobs leave shrinkage off.
+            <strong>Resin.</strong> The left panel is Printer. The default vat
+            is 150 × 80 × 175 mm. Resin has no nozzle. Slice is the main
+            button. Export SL1 writes the resin file. Supports are not in
+            this window yet.
           </p>
           <p>
-            Save as new copies the active profile. Delete removes a saved
-            profile when more than one remains.
+            <strong>Mill.</strong> The left panel is Machine. The default work
+            area is 300 × 180 × 45 mm. Generate path is the main button.
+            Export G-code writes a file you run in a mill sender.
+          </p>
+          <p>
+            <strong>Laser.</strong> The left panel is Machine. The default
+            work area is 400 × 400 × 40 mm. Choose Engrave or Cut, set power
+            and speed, then Generate path. Export G-code writes a file you
+            run on the laser.
+          </p>
+          <p>
+            Change job stays in the header if you later want a different
+            machine. The other engines stay in the app.
           </p>
         </li>
 
         <li>
-          <h3>Add models</h3>
+          <h3>Leave the sample, or add a model</h3>
           <p>
-            The window opens on a sample plate. Sample in the header restores
-            that plate.
+            The window opens on a sample plate. Leave it, add a sample from
+            Add model, drop an STL, or ask Meshy to describe a part.
           </p>
           <p>
-            Right-click an empty part of the bed. The menu lists Sphere,
-            Pyramid, Character, and Benchy, plus Choose a file… for any STL.
-            Those four samples are files in the repository. They are not
-            downloaded.
-          </p>
-          <p>
-            Click a model to select it. Drag to move it. Use Duplicate,
-            Rotate 90°, and Scale on the selection bar, or right-click the
-            model for Duplicate, Rotate 90°, and Delete. Moves stay inside
-            the active build volume or work area.
-          </p>
-          <p>
-            To ask Meshy, type a part description and click Generate Model on
-            Plate. On local bypass that uses the local mock. Attach image
-            adds one png, jpeg, gif, or webp picture to the turn.
-          </p>
-          <p>
-            The Graph bar under the bed can add BasePrimitive, Extrude,
-            Fillet, BooleanDiff, or AutoSplit. Changing a parameter
-            recompiles the mesh.
+            Click a model to select it. Drag to move it. Duplicate, Rotate
+            90°, and Scale stay inside the bed or work area.
           </p>
         </li>
 
         <li>
           <h3>Slice, or generate a path</h3>
           <p>
-            On FDM or MSLA, click Slice in the left panel. Wait until
-            Slicing… finishes.
-          </p>
-          <p>
-            On FDM, OrcaSlicer or PrusaSlicer runs when it is on PATH.
-            OrcaSlicer is tried first. If neither binary is installed, the
-            window says so and shows a local slice plan. Toolpath lines and a
-            filled layer picture appear on the bed. Drag the layer slider to
-            move through the print.
-          </p>
-          <p>
-            On MSLA, Slice builds resin layer images. The FDM slicer is not
-            called. The layer preview is the resin mask. Anti-aliasing can be
-            Off, Smooth, Sharpen, or Contrast. The caption names burn-in,
-            transition, or normal, and that layer’s exposure.
-          </p>
-          <p>
-            On CNC or LASER, click Generate path. Wait until Planning…
-            finishes. The mill path is a 2.5D pocket and contour. The laser
-            path follows Engrave or Cut. The path draws on the bed. Drag the
-            pass slider to move through mill depths or laser passes.
-          </p>
-          <p>
-            Overhang and Wall thickness recolor the mesh. Turn a toggle on
-            again to clear it. On MSLA, wall thickness uses the XY pixel and
-            the resin layer height. On CNC, the mill floor is the tool
-            diameter. On LASER, the laser floor is 0.1 mm.
-          </p>
-        </li>
-
-        <li>
-          <h3>Export</h3>
-          <p>
-            Export STL and Export 3MF write the compiled mesh. The save
-            dialog is the Electron window.
-          </p>
-          <p>
-            On FDM, Export G-code writes the slicer toolpath, or the local
-            slice plan when no slicer CLI is installed. Slice first so the
-            button is enabled.
-          </p>
-          <p>
-            On MSLA, Export SL1 writes a Prusa SL1 archive: a zip of
-            <code>config.ini</code> and one grayscale PNG per layer. Original
-            Prusa SL1 reads a <code>.sl1</code> file. Original Prusa SL1S
-            SPEED reads a <code>.sl1s</code> file.
-          </p>
-          <p>
-            On CNC, Generate path first, then Export G-code. The file is GRBL
-            millimetres. Z0 is the top of the work. Run that file on the
-            mill.
-          </p>
-          <p>
-            On LASER, Generate path first, then Export G-code. The file is
-            GRBL laser mode. Power is the S value. Engrave writes M4. Cut
-            writes M3. Run that file on the laser.
-          </p>
-        </li>
-
-        <li>
-          <h3>Connect a printer</h3>
-          <p>
-            On FDM or MSLA, Printer connection picks the protocol that
-            matches the machine. Enter Host. Port fills in for that protocol.
-            Moonraker is usually 7125.
-          </p>
-          <p>
-            OctoPrint needs the API key. PrusaLink needs the username and
-            password from the printer. Bambu LAN needs the serial number and
-            access code. ChiTu SDCP can use Discover, then click the printer
-            that appears.
-          </p>
-          <p>
-            Click Connect. The panel shows Connected, or Disconnected when
-            the printer does not answer. A refused start stays Disconnected
-            and does not show a running print.
-          </p>
-          <p>
-            On FDM, slice first, then Send print when the connection can
-            start that file. Bambu starts a sliced 3MF. NodeStudio FDM
-            G-code can be uploaded to Bambu and is not started. Print,
-            pause, and resume on Bambu need LAN Only Mode and Developer
-            Mode.
-          </p>
-          <p>
-            On MSLA, PrusaLink can receive the SL1 archive with Send SL1.
-            ChiTu SDCP is status and camera only. A Prusa SL1 file is not
-            sent to a ChiTu printer.
-          </p>
-          <p>
-            On CNC or LASER the connection panel stays off. Export the GRBL
-            file and run it on the mill or the laser. NodeStudio does not
-            send mill or laser jobs over the network.
-          </p>
-          <p>
-            Pause and Resume appear while a job is printing or paused, when
-            that protocol supports them. Disconnect closes the watch.
-          </p>
-        </li>
-
-        <li>
-          <h3>Camera</h3>
-          <p>
-            On FDM or MSLA, Camera URL takes an MJPEG stream or a snapshot.
-            The picture sits beside the connection status. OctoPrint’s usual
-            stream is
-            <code>http://&lt;host&gt;/webcam/?action=stream</code>.
-          </p>
-          <p>
-            When the printer exposes a snapshot or a frame the window can
-            read, that picture is shown too. A dead camera stays on this
-            panel and does not block the bed, the graph, or Meshy.
-          </p>
-          <p>
-            The URL must be http or https. A file URL is rejected.
+            On a print job, click Slice. On a mill or laser job, click
+            Generate path. The preview draws on the bed. Then export the file
+            that machine reads, or send the print if a printer is connected.
           </p>
         </li>
       </ol>
@@ -270,13 +117,44 @@ npm run dev</code></pre>
       <section>
         <h2>You are done when</h2>
         <ul>
-          <li>The header says Local bypass, unless you later add AWS config yourself.</li>
-          <li>The bed matches the FDM, MSLA, CNC, laser, or tall gantry profile you picked.</li>
+          <li>You picked Print, Mill, or Laser, and Print then Filament or Resin.</li>
           <li>A sample or your STL is on the plate.</li>
-          <li>Slice has drawn layers, or Generate path has drawn a mill or laser path, and export wrote a file.</li>
-          <li>On FDM or MSLA, Connect reports the printer, and the camera view is either a picture or a clear offline note.</li>
-          <li>On CNC or LASER, Export G-code wrote a GRBL file for that machine.</li>
+          <li>Slice has drawn layers, or Generate path has drawn a mill or laser path.</li>
+          <li>Export wrote the file that machine reads, or a connected printer received the print.</li>
         </ul>
+      </section>
+
+      <section>
+        <h2>Show advanced</h2>
+        <p>
+          Show advanced restores the full window: every machine, axis drives,
+          saved profiles, shrinkage, the node graph, printer protocols, and
+          optional account sign-in. Custom machines stay possible, including
+          a 1500 mm Z ball-screw gantry and a belt, lead screw, or ball screw
+          with pitch on each axis. Filament and resin stay separate. Resin
+          does not use a nozzle or filament wall rules.
+        </p>
+        <p>
+          Extra mesh exports, STL and 3MF, sit under More on the first job
+          screen. The graph starts closed. Show graph opens it.
+        </p>
+      </section>
+
+      <section>
+        <h2>Advanced note</h2>
+        <p>
+          Contributors can run the same Electron window from a clone of the
+          repository. Node.js 22 or newer:
+        </p>
+        <pre><code>git clone https://github.com/NodeGeeks/node-studio.git
+cd node-studio
+npm install
+npm run dev</code></pre>
+        <p>
+          That path is for working on the app. It is not the hobby tutorial.
+          With no AWS config, Meshy stays on this computer. AWS sign-in stays
+          optional.
+        </p>
         <div class="actions">
           <a class="button" href="index.html">Back to the showcase</a>
         </div>
@@ -285,7 +163,7 @@ npm run dev</code></pre>
     <footer class="site">
       <div class="bar">
         <span>NodeStudio tutorial</span>
-        <span>Local bypass needs no AWS deploy</span>
+        <span>Meshy is the design assistant</span>
       </div>
     </footer>
   </body>

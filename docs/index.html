@@ -6,7 +6,7 @@
     <title>NodeStudio</title>
     <meta
       name="description"
-      content="NodeStudio is a desktop app for FDM and resin printing, CNC milling, and laser work: a bed, a node graph, Meshy, slicing, mill and laser paths, and local printer connections."
+      content="NodeStudio is a desktop app for filament and resin printing, CNC milling, and laser work. Open it, pick the job, and finish one part."
     />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -27,12 +27,12 @@
     <main id="main">
       <section class="hero">
         <p class="kicker">Desktop app</p>
-        <h1>Design on a bed, then slice, mill, or cut.</h1>
+        <h1>Open the app, pick the job, finish one part.</h1>
         <p class="lede">
-          NodeStudio is an Electron desktop app. The window title is NodeStudio.
-          You place models on a bed that matches the active machine, edit a node
-          graph, talk to Meshy, slice for FDM or resin, generate a mill or laser
-          path, and send a printer job on the local network.
+          NodeStudio is a desktop app for filament prints, resin prints, mill
+          jobs, and laser jobs. Download it, open the window, choose Print,
+          Mill, or Laser, then slice or generate a path. Meshy is the design
+          assistant. A public download link is not on this page yet.
         </p>
         <div class="actions">
           <a class="button solid" href="tutorial.html">Start the tutorial</a>
@@ -47,19 +47,20 @@
           />
         </figure>
         <p class="caption">
-          The FDM window: printer panel on the left, bed in the center, node
-          graph below, Meshy on the right. Local bypass is on, so Meshy uses a
-          local mock.
+          A print window: printer panel on the left, bed in the center, Meshy
+          on the right. Show advanced opens the graph and the rest of the
+          machine controls.
         </p>
       </section>
 
       <section>
         <h2>What the app is</h2>
         <p>
-          NodeStudio keeps the machine profile, the plate, and the node graph in
-          one window. Save and Open write a <code>.nodestudio</code> file on
-          this computer. With no AWS config, projects stay on this disk. Chat
-          and Generate Model on Plate stay on this computer as well.
+          First open asks which job you want. That choice sets the left panel,
+          Slice or Generate path, the export that machine reads, and whether a
+          printer connection is shown. Save and Open write a
+          <code>.nodestudio</code> file on this computer. Meshy can describe a
+          part when you want a generated model.
         </p>
         <div class="grid">
           <article class="card">
@@ -86,8 +87,8 @@
             <h3>Meshy</h3>
             <p>
               Meshy is the design assistant. Describe a part, attach a
-              reference image, and send. On local bypass the panel says Local
-              mock. After AWS sign-in it says Live API.
+              reference image, and send. On the first job the hint stays in
+              plain words.
             </p>
           </article>
         </div>
@@ -96,10 +97,10 @@
       <section>
         <h2>FDM, resin, mill, and laser</h2>
         <p>
-          The left panel picks FDM, MSLA, CNC, or LASER. Saved profiles include
-          Default FDM, Default MSLA, Tall gantry, Default CNC mill, and Default
-          laser. Switching kinematics restores that machine and rescales the
-          bed.
+          First open asks Print, Mill, or Laser. Print then asks Filament or
+          Resin. Show advanced can still switch FDM, MSLA, CNC, or LASER.
+          Saved profiles include Default FDM, Default MSLA, Tall gantry,
+          Default CNC mill, and Default laser.
         </p>
         <div class="split">
           <article class="card">
@@ -323,9 +324,9 @@
       <section>
         <h2>Next</h2>
         <p>
-          The tutorial walks through install, local bypass, a machine profile,
-          adding models, slice, mill and laser paths, export, a printer
-          connection, and the camera.
+          The tutorial walks through download, open, pick the job, add a
+          model, slice or generate a path, and export. Clone and npm stay in
+          an advanced note.
         </p>
         <div class="actions">
           <a class="button solid" href="tutorial.html">Open the tutorial</a>

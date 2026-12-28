@@ -1,6 +1,8 @@
 # NodeStudio
 
-Monorepo for the NodeStudio design app and its AWS backend. This tree contains shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
+Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. The hobby path is download, open, pick the job, and finish one part. A public download link is not published yet.
+
+This repository is the monorepo for that app and its AWS backend: shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
 
 ```text
 packages/shared/    Zod schemas and inferred types
@@ -9,17 +11,24 @@ packages/backend/   Lambda handlers for chat, generate, and job reads
 packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 ```
 
-## Scripts
+## Hobby path
+
+Download NodeStudio, open the window, pick Print, Mill, or Laser, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
+
+## Advanced note
+
+Contributors run the same Electron window from a clone. Node.js 22 or newer:
 
 ```bash
+git clone https://github.com/NodeGeeks/node-studio.git
+cd node-studio
 npm install
 npm run dev
-npm run typecheck
-npm test
-npm run synth
 ```
 
-`npm run dev` opens the Electron desktop app. It needs a display. With no `nodestudio.config.json`, the header says **Local bypass** and Meshy says **Local mock**. Chat and **Generate Model on Plate** stay on this computer. They do not call AWS. **Save** and **Open** write a `.nodestudio` file on this disk, and the window says projects stay on this computer.
+`npm run typecheck`, `npm test`, and `npm run synth` are the other repository scripts.
+
+`npm run dev` opens the Electron desktop app. It needs a display. With no `nodestudio.config.json`, Meshy stays on this computer. Chat and **Generate Model on Plate** do not call AWS. **Save** and **Open** write a `.nodestudio` file on this disk. Show advanced restores Local bypass, Local mock, axis drives, the node graph, and printer protocols.
 
 `npm run synth` runs `cdk synth` in `packages/infra` and writes the template to `packages/infra/cdk.out/NodeStudio.template.json`.
 
