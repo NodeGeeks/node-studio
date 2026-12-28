@@ -10,6 +10,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'samples');
 
 await mkdir(root, { recursive: true });
 for (const kind of sampleKinds) {
+  // Official 3DBenchy is a bundled CC0 STL. Do not overwrite it from the blocky graph.
+  if (kind === 'benchy') continue;
   const model = createCatalogModel(kind, kind);
   const result = await compileNodeGraph(model.graph);
   if (!result.mesh) throw new Error(`${kind} did not compile`);

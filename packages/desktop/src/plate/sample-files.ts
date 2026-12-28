@@ -9,5 +9,5 @@ export const sampleStlCatalog: { kind: SampleKind; label: string; title: string;
   { kind: 'sphere', label: 'Sphere', title: 'Sphere', url: sphereUrl },
   { kind: 'pyramid', label: 'Pyramid', title: 'Stepped pyramid', url: pyramidUrl },
   { kind: 'character', label: 'Character', title: 'Small D&D character', url: characterUrl },
-  { kind: 'benchy', label: 'Benchy', title: 'Benchy-style boat', url: benchyUrl },
+  { kind: 'benchy', label: '3DBenchy', title: 'Official 3DBenchy', url: benchyUrl },
 ];
