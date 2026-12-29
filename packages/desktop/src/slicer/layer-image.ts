@@ -45,9 +45,10 @@ export function rasterizeLayer(input: {
   }
   strokeBed(rgba, width, height, input.bedStroke ?? defaultStroke);
 
-  const segments = planeSegments(input.mesh, input.zMm);
+  const zMm = slicePlaneZ(input.mesh, input.zMm);
+  const segments = planeSegments(input.mesh, zMm);
   const filled = fillSegments(rgba, width, height, bedX, bedY, segments, input.color);
-  fillCoplanar(rgba, width, height, bedX, bedY, input.mesh, input.zMm, input.color);
+  fillCoplanar(rgba, width, height, bedX, bedY, input.mesh, zMm, input.color);
   return { width, height, rgba, filledPixels: filled };
 }
 
@@ -84,6 +85,20 @@ interface Xy {
   z: number;
 }
 
+/**
+ * Keep the top slice inside the mesh. A cut exactly on the highest vertex
+ * otherwise misses the cap. Equator rings are handled by the half-open edge
+ * test in {@link planeSegments}.
+ */
+function slicePlaneZ(mesh: CompiledMesh, zMm: number): number {
+  const eps = 1e-4;
+  const top = mesh.bounds.max.z;
+  const bottom = mesh.bounds.min.z;
+  if (!(top > bottom)) return zMm;
+  if (zMm >= top - eps) return Math.max(bottom + eps, top - eps);
+  return zMm;
+}
+
 function vertexAt(mesh: CompiledMesh, index: number): Xy {
   return {
     x: mesh.positions[index * 3] ?? 0,
@@ -109,8 +124,9 @@ function planeSegments(mesh: CompiledMesh, zMm: number): Array<[Xy, Xy]> {
     for (const [start, end] of edges) {
       const dz = end.z - start.z;
       if (Math.abs(dz) < 1e-9) continue;
+      const crosses = (start.z <= zMm && end.z > zMm) || (end.z <= zMm && start.z > zMm);
+      if (!crosses) continue;
       const t = (zMm - start.z) / dz;
-      if (t < -1e-5 || t > 1 + 1e-5) continue;
       const clamped = Math.min(1, Math.max(0, t));
       hits.push({
         x: start.x + (end.x - start.x) * clamped,
@@ -204,8 +220,9 @@ export function rasterizeMask(input: {
   const height = Math.max(1, size.height);
   const samples = input.antiAliasing === 'off' ? 1 : 4;
   const coverage = new Float32Array(width * height);
-  fillSpanCoverage(coverage, width, height, bedX, bedY, planeSegments(input.mesh, input.zMm), samples);
-  fillCoplanarCoverage(coverage, width, height, bedX, bedY, input.mesh, input.zMm, samples);
+  const zMm = slicePlaneZ(input.mesh, input.zMm);
+  fillSpanCoverage(coverage, width, height, bedX, bedY, planeSegments(input.mesh, zMm), samples);
+  fillCoplanarCoverage(coverage, width, height, bedX, bedY, input.mesh, zMm, samples);
   for (let index = 0; index < coverage.length; index += 1) {
     const value = coverage[index] ?? 0;
     coverage[index] = value < 0 ? 0 : value > 1 ? 1 : value;

@@ -38,6 +38,10 @@ const millDepthMm = z.number().finite().positive().min(0.1).max(200);
 const laserPowerS = z.number().finite().min(0).max(1_000);
 const laserSpeedMmMin = z.number().finite().min(10).max(20_000);
 const laserPasses = z.number().int().min(1).max(20);
+const resinShellThicknessMm = z.number().finite().positive().min(0.01).max(20);
+const resinDrainHoleCount = z.number().int().min(0).max(16);
+const resinDrainHoleDiameterMm = z.number().finite().positive().min(0.1).max(20);
+const resinLatticeSpacingMm = z.number().finite().positive().min(0.5).max(50);
 
 /** How the layer mask softens pixel edges. Off is a hard black-and-white mask. */
 export const antiAliasingSchema = z.enum(['off', 'smooth', 'sharpen', 'contrast']);
@@ -115,6 +119,19 @@ export function resinLayerRoleLabel(role: ResinLayerRole): string {
   if (role === 'burn-in') return 'Burn-in';
   if (role === 'transition') return 'Transition';
   return 'Normal';
+}
+
+/**
+ * Smallest resin shell the slicer will keep.
+ * XY uses one pixel. Z uses the slice layer height. The nozzle is unused.
+ */
+export function resinShellFloorMm(
+  profile: { xyResolutionMicrons: number },
+  layerHeightMm: number,
+): { minXyMm: number; minZMm: number; minShellMm: number } {
+  const minXyMm = Math.round((Math.max(profile.xyResolutionMicrons, 1) / 1000) * 1000) / 1000;
+  const minZMm = Math.round(Math.max(layerHeightMm, 0.01) * 1000) / 1000;
+  return { minXyMm, minZMm, minShellMm: Math.max(minXyMm, minZMm) };
 }
 
 /**
@@ -264,6 +281,10 @@ export function defaultAxisDrives(): AxisDrives {
  * `exposureTimeS` is the normal layer. Burn-in layers use
  * `burnInExposureTimeS`. Transition layers fade between those two.
  * Lift height and lift speed are for the resin time estimate.
+ * Resin hollowing defaults off. When it is on, `resinShellThicknessMm` is the
+ * shell, drain holes use `resinDrainHoleCount` and `resinDrainHoleDiameterMm`,
+ * and `resinLatticeEnabled` fills the cavity with a resin strut lattice.
+ * Those walls follow the XY pixel and the layer height, not the nozzle.
  * Mill fields (`toolDiameterMm`, `stepdownMm`, feed, plunge, safe Z, depth)
  * and laser fields (`laserPowerS`, `laserSpeedMmMin`, `laserMode`, `laserPasses`)
  * default when an older profile omits them. They are unused on FDM and MSLA.
@@ -292,6 +313,12 @@ export const printerProfileSchema = z
     liftHeightMm: liftHeightMm.default(6),
     liftSpeedMmS: liftSpeedMmS.default(2),
     antiAliasing: antiAliasingSchema.default('off'),
+    resinHollowEnabled: z.boolean().default(false),
+    resinShellThicknessMm: resinShellThicknessMm.default(2),
+    resinDrainHoleCount: resinDrainHoleCount.default(0),
+    resinDrainHoleDiameterMm: resinDrainHoleDiameterMm.default(3),
+    resinLatticeEnabled: z.boolean().default(false),
+    resinLatticeSpacingMm: resinLatticeSpacingMm.default(4),
     toolDiameterMm: toolDiameterMm.default(3.175),
     stepdownMm: stepdownMm.default(1),
     millFeedMmMin: millFeedMmMin.default(800),

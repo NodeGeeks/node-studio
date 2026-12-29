@@ -566,7 +566,7 @@ function LayerPreview({
       <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
       <p className="mt-1 text-[10px] leading-snug text-[var(--ns-muted)]">
         {image
-          ? `Resin layer image, including supports when they were generated. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
+          ? `Resin layer image, including supports when they were generated. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}. Hollow shells, drain holes, and the resin lattice show in this mask when those are on.`
           : kinematics === 'FDM'
             ? 'Filled shape of this layer. Lime is the model. Cyan is filament support.'
             : 'Filled shape of this layer on the bed.'}

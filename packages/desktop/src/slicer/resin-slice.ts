@@ -8,7 +8,8 @@ import {
 } from '@nodestudio/shared';
 import type { CompiledMesh } from '../geometry/mesh.js';
 import { formatDuration } from './axis-motion.js';
-import { maskPreviewRgba, rasterizeMask } from './layer-image.js';
+import { maskPreviewRgba, rasterizeMask, type LayerMask } from './layer-image.js';
+import { applyResinHollow, resinHollowNote } from './resin-hollow.js';
 import { paintResinSupports, type ResinSupportPlan } from './resin-supports.js';
 import { encodeSl1, nativeMaskSize, sl1Machine, sl1ScheduleMatches, type Sl1Archive } from './sl1.js';
 import { planSlices, type SlicePlan } from './slice-plan.js';
@@ -65,33 +66,22 @@ export function resinTimeNote(profile: PrinterProfile, layerCount: number): stri
  * layers use the profile exposures. This does not call a filament slicer
  * and it does not build a nozzle toolpath.
  */
-function maskWithSupports(input: {
-  mesh: CompiledMesh;
-  zMm: number;
-  bed: { x: number; y: number };
-  antiAliasing: PrinterProfile['antiAliasing'];
-  longEdge?: number;
-  size?: { width: number; height: number };
-  supports?: ResinSupportPlan | null;
-}): { width: number; height: number; gray: Uint8Array; filledPixels: number } {
-  const image = rasterizeMask({
-    mesh: input.mesh,
-    zMm: input.zMm,
-    bed: input.bed,
-    antiAliasing: input.antiAliasing,
-    longEdge: input.longEdge,
-    size: input.size,
-  });
-  if (!input.supports || input.supports.supports.length === 0) return image;
+function paintSupportsOnMask(
+  mask: LayerMask,
+  zMm: number,
+  bed: { x: number; y: number },
+  supports?: ResinSupportPlan | null,
+): LayerMask {
+  if (!supports || supports.supports.length === 0) return mask;
   const extra = paintResinSupports({
-    gray: image.gray,
-    width: image.width,
-    height: image.height,
-    bed: input.bed,
-    zMm: input.zMm,
-    plan: input.supports,
+    gray: mask.gray,
+    width: mask.width,
+    height: mask.height,
+    bed,
+    zMm,
+    plan: supports,
   });
-  return { ...image, filledPixels: image.filledPixels + extra };
+  return { ...mask, filledPixels: mask.filledPixels + extra };
 }
 
 export function sliceResin(input: {
@@ -109,15 +99,24 @@ export function sliceResin(input: {
     profile: input.profile,
     maxLayers: input.maxLayers,
   });
-  const layers: ResinLayerImage[] = plan.layers.map((layer) => {
-    const image = maskWithSupports({
-      mesh: input.mesh,
-      zMm: layer.zMm,
-      bed: input.bed,
-      antiAliasing: input.profile.antiAliasing,
-      longEdge: resinPreviewLongEdge,
-      supports: input.supports,
-    });
+  const masks = hollowResinMasks({
+    mesh: input.mesh,
+    profile: input.profile,
+    bed: input.bed,
+    plan,
+    longEdge: resinPreviewLongEdge,
+    supports: input.supports,
+  });
+  const layers: ResinLayerImage[] = plan.layers.map((layer, index) => {
+    const image =
+      masks[index] ??
+      rasterizeMask({
+        mesh: input.mesh,
+        zMm: layer.zMm,
+        bed: input.bed,
+        antiAliasing: input.profile.antiAliasing,
+        longEdge: resinPreviewLongEdge,
+      });
     return {
       index: layer.index,
       zMm: layer.zMm,
@@ -173,7 +172,51 @@ export function resinSliceNote(
       : 'no burn-in layers';
   const transition =
     profile.transitionLayerCount > 0 ? `${profile.transitionLayerCount} transition` : 'no transition layers';
-  return `MSLA slice at ${plan.layerHeightMm} mm. ${plan.layers.length} layer images, ${burn}, ${transition}, then ${profile.exposureTimeS} s. Anti-aliasing is ${aa}. Resin has no nozzle. This slice is not sent to Moonraker. Export writes a Prusa SL1 archive, a zip of config.ini and one 8-bit grayscale PNG per layer. ${printer}${plateau}${range}${coarsened}${supportNote}`;
+  return `MSLA slice at ${plan.layerHeightMm} mm. ${plan.layers.length} layer images, ${burn}, ${transition}, then ${profile.exposureTimeS} s. Anti-aliasing is ${aa}. Resin has no nozzle.${resinHollowNote(profile, plan.layerHeightMm)} This slice is not sent to Moonraker. Export writes a Prusa SL1 archive, a zip of config.ini and one 8-bit grayscale PNG per layer. ${printer}${plateau}${range}${coarsened}${supportNote}`;
+}
+
+function hollowResinMasks(input: {
+  mesh: CompiledMesh;
+  profile: PrinterProfile;
+  bed: { x: number; y: number };
+  plan: { layerHeightMm: number; layers: Array<{ zMm: number }> };
+  longEdge?: number;
+  size?: { width: number; height: number };
+  supports?: ResinSupportPlan | null;
+}): LayerMask[] {
+  const masks = input.plan.layers.map((layer) =>
+    rasterizeMask({
+      mesh: input.mesh,
+      zMm: layer.zMm,
+      bed: input.bed,
+      antiAliasing: input.profile.antiAliasing,
+      longEdge: input.longEdge,
+      size: input.size,
+    }),
+  );
+  const hollowed = applyResinHollow({
+    masks,
+    zMm: input.plan.layers.map((layer) => layer.zMm),
+    layerHeightMm: input.plan.layerHeightMm,
+    bed: input.bed,
+    profile: input.profile,
+  });
+  return hollowed.map((mask, index) =>
+    paintSupportsOnMask(mask, input.plan.layers[index]?.zMm ?? 0, input.bed, input.supports),
+  );
+}
+
+function resinVolumeMl(masks: LayerMask[], bed: { x: number; y: number }, layerHeightMm: number, fallbackMm3: number): number {
+  const first = masks[0];
+  if (!first) return Math.max(0, fallbackMm3 / 1000);
+  const pixelMm2 = (Math.max(bed.x, 1e-6) / first.width) * (Math.max(bed.y, 1e-6) / first.height);
+  let volumeMm3 = 0;
+  for (const mask of masks) {
+    let coverage = 0;
+    for (let index = 0; index < mask.gray.length; index += 1) coverage += (mask.gray[index] ?? 0) / 255;
+    volumeMm3 += coverage * pixelMm2 * layerHeightMm;
+  }
+  return Math.max(0, volumeMm3 / 1000);
 }
 
 /** Text record of the resin slice. The printer file is the SL1 archive, not this list. */
@@ -211,22 +254,15 @@ export async function resinSliceArchive(input: {
   const plan = planSlices({ bounds: input.mesh.bounds, profile: input.profile });
   if (plan.layers.length === 0) throw new Error('The mesh has no sliceable height.');
   const size = nativeMaskSize(input.bed, input.profile.xyResolutionMicrons);
-  const layers: Array<{ gray: Uint8Array }> = [];
-  for (let index = 0; index < plan.layers.length; index += 1) {
-    const layer = plan.layers[index];
-    if (!layer) continue;
-    layers.push({
-      gray: maskWithSupports({
-        mesh: input.mesh,
-        zMm: layer.zMm,
-        bed: input.bed,
-        antiAliasing: input.profile.antiAliasing,
-        size,
-        supports: input.supports,
-      }).gray,
-    });
-    if (index % 4 === 3) await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+  const masks = hollowResinMasks({
+    mesh: input.mesh,
+    profile: input.profile,
+    bed: input.bed,
+    plan,
+    size,
+    supports: input.supports,
+  });
+  const layers = masks.map((mask) => ({ gray: mask.gray }));
   return encodeSl1({
     jobName: input.jobName,
     profile: input.profile,
@@ -234,7 +270,7 @@ export async function resinSliceArchive(input: {
     width: size.width,
     height: size.height,
     layers,
-    volumeMl: Math.max(0, input.mesh.volumeMm3 / 1000),
+    volumeMl: resinVolumeMl(masks, input.bed, plan.layerHeightMm, input.mesh.volumeMm3),
     printTimeS: estimateResinSeconds(input.profile, layers.length),
     now: input.now,
   });

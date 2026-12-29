@@ -171,8 +171,11 @@
               and islands. Style, tip penetration, base size, thickness,
               spacing, and bridges are resin millimetres, not nozzle or
               filament wall rules. A support can be drawn by hand between two
-              existing supports. Slice writes layer images that include those
-              supports. Export SL1 writes a Prusa SL1 archive.
+              existing supports. Hollow can leave a resin shell. Shell
+              thickness uses the XY pixel and the layer height, not a nozzle.
+              Drain holes and an optional resin lattice show in the layer
+              preview and in the SL1 file. Slice writes layer images that
+              include those supports. Export SL1 writes a Prusa SL1 archive.
             </p>
           </article>
           <article class="card">
@@ -222,7 +225,9 @@
           drives. Filament supports, when on, draw in cyan apart from the
           lime model toolpath. On MSLA the picture is the resin mask,
           including supports when they were generated. The caption names
-          burn-in, transition, or normal, and that layer’s exposure.
+          burn-in, transition, or normal, and that layer’s exposure. Hollow
+          shells, drain holes, and the resin lattice show in that mask when
+          those are on.
         </p>
         <div class="split">
           <figure>

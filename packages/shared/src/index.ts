@@ -25,6 +25,7 @@ export {
   resinLayerExposureS,
   resinLayerRole,
   resinLayerRoleLabel,
+  resinShellFloorMm,
   shrinkageCompensation,
   visiblePrintSettings,
 } from './printer-profile.js';
