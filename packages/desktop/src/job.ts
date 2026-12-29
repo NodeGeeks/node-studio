@@ -110,7 +110,7 @@ export function meshyHint(job: MakerJob, advanced: boolean, technical: string): 
 
 export function plainSliceNote(job: MakerJob, layerCount: number): string {
   if (job === 'resin') {
-    return `Sliced ${layerCount} resin layers, including supports when they were generated. Export SL1 writes the printer file.`;
+    return `Sliced ${layerCount} resin layers, including supports when they were generated. Export SL1 writes the printer file. Hollow, drain holes, and a lattice show in the layer preview when those are on.`;
   }
   if (job === 'mill') return 'Path is ready. Export G-code and run that file in your mill sender.';
   if (job === 'laser') return 'Path is ready. Export G-code and run that file on the laser.';

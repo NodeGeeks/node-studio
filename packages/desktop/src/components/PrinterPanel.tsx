@@ -3,6 +3,7 @@ import {
   antiAliasingLabel,
   isCamKinematics,
   printerProfileSchema,
+  resinShellFloorMm,
   shrinkageCompensation,
   visiblePrintSettings,
 } from '@nodestudio/shared';
@@ -182,6 +183,98 @@ function FilamentSupports({
       ) : (
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           Turn supports on for overhangs. Spacing, style, thickness, and the overhang angle appear after that.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ResinHollowFields({
+  profile,
+  commit,
+}: {
+  profile: PrinterProfile;
+  commit: (next: PrinterProfile) => void;
+}) {
+  const floor = resinShellFloorMm(profile, profile.minLayerHeightMm);
+  return (
+    <div className="space-y-2" data-resin-hollow>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Hollow</h3>
+      <label className="block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Hollow</span>
+        <select
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
+          aria-label="Hollow"
+          value={profile.resinHollowEnabled ? 'on' : 'off'}
+          onChange={(event) => commit({ ...profile, resinHollowEnabled: event.target.value === 'on' })}
+        >
+          <option value="off">Off</option>
+          <option value="on">On</option>
+        </select>
+      </label>
+      {profile.resinHollowEnabled ? (
+        <>
+          <Field
+            label="Shell thickness"
+            unit="mm"
+            min={floor.minShellMm}
+            max={20}
+            step={0.1}
+            value={profile.resinShellThicknessMm}
+            onChange={(resinShellThicknessMm) => commit({ ...profile, resinShellThicknessMm })}
+          />
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <Field
+              label="Drain holes"
+              unit="holes"
+              min={0}
+              max={16}
+              step={1}
+              value={profile.resinDrainHoleCount}
+              onChange={(resinDrainHoleCount) => commit({ ...profile, resinDrainHoleCount })}
+            />
+            <Field
+              label="Hole diameter"
+              unit="mm"
+              min={0.1}
+              max={20}
+              step={0.1}
+              value={profile.resinDrainHoleDiameterMm}
+              onChange={(resinDrainHoleDiameterMm) => commit({ ...profile, resinDrainHoleDiameterMm })}
+            />
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Lattice</span>
+            <select
+              className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
+              aria-label="Lattice"
+              value={profile.resinLatticeEnabled ? 'on' : 'off'}
+              onChange={(event) => commit({ ...profile, resinLatticeEnabled: event.target.value === 'on' })}
+            >
+              <option value="off">Off</option>
+              <option value="on">On</option>
+            </select>
+          </label>
+          {profile.resinLatticeEnabled ? (
+            <Field
+              label="Lattice spacing"
+              unit="mm"
+              min={0.5}
+              max={50}
+              step={0.5}
+              value={profile.resinLatticeSpacingMm}
+              onChange={(resinLatticeSpacingMm) => commit({ ...profile, resinLatticeSpacingMm })}
+            />
+          ) : null}
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
+            Shell thickness uses the {profile.xyResolutionMicrons} µm XY pixel and the {profile.minLayerHeightMm} mm
+            layer, not a nozzle. Drain holes open the bottom wall. The lattice is a resin strut grid inside the cavity.
+          </p>
+        </>
+      ) : (
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
+          Off slices the model solid. On leaves a resin shell. Drain holes and a lattice stay available after hollow is
+          on.
         </p>
       )}
     </div>
@@ -430,6 +523,7 @@ export function PrinterPanel({
             onChange={(nozzleDiameterMm) => commit({ ...profile, nozzleDiameterMm })}
           />
         )}
+        {resin ? <ResinHollowFields profile={profile} commit={commit} /> : null}
         {mill ? (
           <div className="space-y-2" data-mill-settings>
             <Field
@@ -941,6 +1035,7 @@ export function PrinterPanel({
             </select>
           </label>
         ) : null}
+        {resin ? <ResinHollowFields profile={profile} commit={commit} /> : null}
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           {resin
             ? 'Burn-in layers stay at the burn-in exposure. Transition layers fade to the normal exposure. Lift height and lift speed are added to the time estimate.'

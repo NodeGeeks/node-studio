@@ -222,4 +222,144 @@ describe('MSLA resin slice', () => {
     assert.ok([...hardValues].every((value) => value === 20 || value === 122));
     assert.ok([...softValues].some((value) => value !== 20 && value !== 122));
   });
+
+  it('hollows the shell from the XY pixel and layer height, then writes drain holes and a lattice into the preview and SL1', async () => {
+    const solid = printerProfileSchema.parse({
+      ...defaultMslaProfile,
+      buildVolumeMm: { x: 40, y: 40, z: 20 },
+      xyResolutionMicrons: 200,
+      minLayerHeightMm: 0.5,
+      maxLayerHeightMm: 0.5,
+      burnInLayerCount: 0,
+      transitionLayerCount: 0,
+      antiAliasing: 'off',
+      nozzleDiameterMm: 0.05,
+    });
+    const hollow = printerProfileSchema.parse({
+      ...solid,
+      resinHollowEnabled: true,
+      resinShellThicknessMm: 2,
+      resinDrainHoleCount: 0,
+      resinLatticeEnabled: false,
+    });
+    const drains = printerProfileSchema.parse({ ...hollow, resinDrainHoleCount: 2, resinDrainHoleDiameterMm: 3 });
+    const lattice = printerProfileSchema.parse({ ...drains, resinLatticeEnabled: true, resinLatticeSpacingMm: 4 });
+    const mesh = box(12, 12, 10);
+    const bed = { x: 40, y: 40 };
+    const solidSlice = sliceResin({ mesh, profile: solid, bed });
+    const hollowSlice = sliceResin({ mesh, profile: hollow, bed });
+    const drainSlice = sliceResin({ mesh, profile: drains, bed });
+    const latticeSlice = sliceResin({ mesh, profile: lattice, bed });
+    const mid = Math.floor(solidSlice.layers.length / 2);
+    const solidMid = solidSlice.layers[mid];
+    const hollowMid = hollowSlice.layers[mid];
+    const drainBottom = drainSlice.layers[0];
+    const latticeMid = latticeSlice.layers[mid];
+    assert.ok(solidMid && hollowMid && drainBottom && latticeMid);
+    const center = (layer: typeof solidMid) => {
+      const x = Math.floor(layer.width / 2);
+      const y = Math.floor(layer.height / 2);
+      return layer.rgba[(y * layer.width + x) * 4] ?? 0;
+    };
+    assert.equal(center(solidMid), 122);
+    assert.notEqual(center(hollowMid), 122);
+    assert.ok(hollowMid.filledPixels < solidMid.filledPixels);
+    assert.ok(hollowMid.filledPixels > 0);
+    assert.ok(drainSlice.layers[0]!.filledPixels < hollowSlice.layers[0]!.filledPixels);
+    assert.ok(latticeMid.filledPixels > hollowMid.filledPixels);
+    assert.match(hollowSlice.note, /Hollow shell 2 mm/);
+    assert.match(hollowSlice.note, /XY pixel/);
+    assert.match(hollowSlice.note, /not a nozzle/);
+    assert.doesNotMatch(hollowSlice.note, /nozzle diameter/i);
+    assert.match(drainSlice.note, /2 drain holes/);
+    assert.match(latticeSlice.note, /resin lattice/);
+    assert.doesNotMatch(latticeSlice.note, /Gyroid|Cubic|Quarter Cubic|Tri-Hexagon/);
+    const thickerNozzle = printerProfileSchema.parse({ ...hollow, nozzleDiameterMm: 0.8 });
+    const nozzleSlice = sliceResin({ mesh, profile: thickerNozzle, bed });
+    assert.equal(nozzleSlice.layers[mid]?.filledPixels, hollowMid.filledPixels);
+
+    const tiny = printerProfileSchema.parse({
+      ...solid,
+      buildVolumeMm: { x: 16, y: 16, z: 20 },
+      xyResolutionMicrons: 1000,
+    });
+    const solidFile = await resinSliceArchive({ mesh: box(8, 8, 6), profile: tiny, bed: { x: 16, y: 16 }, jobName: 'solid' });
+    const hollowFile = await resinSliceArchive({
+      mesh: box(8, 8, 6),
+      profile: printerProfileSchema.parse({ ...tiny, resinHollowEnabled: true, resinShellThicknessMm: 1.5 }),
+      bed: { x: 16, y: 16 },
+      jobName: 'hollow',
+    });
+    const drainFile = await resinSliceArchive({
+      mesh: box(8, 8, 6),
+      profile: printerProfileSchema.parse({
+        ...tiny,
+        resinHollowEnabled: true,
+        resinShellThicknessMm: 1.5,
+        resinDrainHoleCount: 2,
+        resinDrainHoleDiameterMm: 2,
+      }),
+      bed: { x: 16, y: 16 },
+      jobName: 'drains',
+    });
+    const latticeFile = await resinSliceArchive({
+      mesh: box(8, 8, 6),
+      profile: printerProfileSchema.parse({
+        ...tiny,
+        resinHollowEnabled: true,
+        resinShellThicknessMm: 1.5,
+        resinDrainHoleCount: 2,
+        resinDrainHoleDiameterMm: 2,
+        resinLatticeEnabled: true,
+        resinLatticeSpacingMm: 3,
+      }),
+      bed: { x: 16, y: 16 },
+      jobName: 'lattice',
+    });
+    const solidRead = readSl1(solidFile.bytes);
+    const hollowRead = readSl1(hollowFile.bytes);
+    const drainRead = readSl1(drainFile.bytes);
+    const latticeRead = readSl1(latticeFile.bytes);
+    const filled = (gray: Uint8Array) => gray.reduce((sum, pixel) => sum + (pixel > 0 ? 1 : 0), 0);
+    const solidLayer = solidRead.layers[Math.floor(solidRead.layers.length / 2)]?.gray ?? new Uint8Array();
+    const hollowLayer = hollowRead.layers[Math.floor(hollowRead.layers.length / 2)]?.gray ?? new Uint8Array();
+    const drainLayer = drainRead.layers[0]?.gray ?? new Uint8Array();
+    const hollowBottom = hollowRead.layers[0]?.gray ?? new Uint8Array();
+    const latticeLayer = latticeRead.layers[Math.floor(latticeRead.layers.length / 2)]?.gray ?? new Uint8Array();
+    assert.ok(filled(hollowLayer) < filled(solidLayer));
+    assert.ok(filled(drainLayer) < filled(hollowBottom));
+    assert.ok(filled(latticeLayer) > filled(hollowLayer));
+    assert.ok(Number(hollowRead.config['usedMaterial']) < Number(solidRead.config['usedMaterial']));
+  });
+
+  it('keeps a sphere equator filled and hollows that middle layer', () => {
+    const sphere: CompiledMesh = {
+      positions: new Float32Array([0, 0, 20, 0, 0, 0, 10, 0, 10, -10, 0, 10, 0, 10, 10, 0, -10, 10]),
+      indices: new Uint32Array([
+        0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 4, 2, 1, 3, 4, 1, 5, 3, 1, 2, 5,
+      ]),
+      triangleCount: 8,
+      volumeMm3: 1,
+      bounds: { min: { x: -10, y: -10, z: 0 }, max: { x: 10, y: 10, z: 20 } },
+    };
+    const solid = printerProfileSchema.parse({
+      ...defaultMslaProfile,
+      minLayerHeightMm: 1,
+      maxLayerHeightMm: 1,
+      burnInLayerCount: 0,
+      transitionLayerCount: 0,
+      antiAliasing: 'off',
+    });
+    const hollow = printerProfileSchema.parse({ ...solid, resinHollowEnabled: true, resinShellThicknessMm: 2 });
+    const solidSlice = sliceResin({ mesh: sphere, profile: solid, bed: { x: 40, y: 40 } });
+    const hollowSlice = sliceResin({ mesh: sphere, profile: hollow, bed: { x: 40, y: 40 } });
+    const solidMid = solidSlice.layers.find((layer) => layer.zMm === 10);
+    const hollowMid = hollowSlice.layers.find((layer) => layer.zMm === 10);
+    assert.ok(solidMid && hollowMid);
+    assert.ok(solidMid.filledPixels > 20);
+    assert.ok(hollowMid.filledPixels < solidMid.filledPixels);
+    const cx = Math.floor(hollowMid.width / 2);
+    const cy = Math.floor(hollowMid.height / 2);
+    assert.notEqual(hollowMid.rgba[(cy * hollowMid.width + cx) * 4], 122);
+  });
 });

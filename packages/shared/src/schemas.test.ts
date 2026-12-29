@@ -16,6 +16,7 @@ import {
   isPrinterKinematics,
   resinLayerExposureS,
   resinLayerRole,
+  resinShellFloorMm,
   shrinkageCompensation,
   visiblePrintSettings,
 } from './index.js';
@@ -150,6 +151,12 @@ describe('printerProfileSchema', () => {
     assert.equal(profile.liftHeightMm, 6);
     assert.equal(profile.liftSpeedMmS, 2);
     assert.equal(profile.antiAliasing, 'off');
+    assert.equal(profile.resinHollowEnabled, false);
+    assert.equal(profile.resinShellThicknessMm, 2);
+    assert.equal(profile.resinDrainHoleCount, 0);
+    assert.equal(profile.resinDrainHoleDiameterMm, 3);
+    assert.equal(profile.resinLatticeEnabled, false);
+    assert.equal(profile.resinLatticeSpacingMm, 4);
     assert.equal(profile.materialShrinkagePercent, 0);
     assert.equal(profile.clearanceToleranceMm, 0.2);
     assert.equal(profile.toolDiameterMm, 3.175);
@@ -259,6 +266,12 @@ describe('printerProfileSchema', () => {
     assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, antiAliasing: 'blur' }).success, false);
     assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, burnInLayerCount: 1.5 }).success, false);
     assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, liftHeightMm: -1 }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, resinShellThicknessMm: 0 }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...mslaProfile, resinDrainHoleCount: 1.5 }).success, false);
+    const floor = resinShellFloorMm({ xyResolutionMicrons: 35 }, 0.05);
+    assert.equal(floor.minXyMm, 0.035);
+    assert.equal(floor.minZMm, 0.05);
+    assert.equal(floor.minShellMm, 0.05);
     const matched = printerProfileSchema.parse({
       ...mslaProfile,
       burnInLayerCount: 1,
