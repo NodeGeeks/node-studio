@@ -9,7 +9,7 @@ export const sampleCatalog: { kind: SampleKind; label: string; title: string }[]
   { kind: 'sphere', label: 'Sphere', title: 'Sphere' },
   { kind: 'pyramid', label: 'Pyramid', title: 'Stepped pyramid' },
   { kind: 'character', label: 'Character', title: 'Small D&D character' },
-  { kind: 'benchy', label: 'Benchy', title: 'Benchy-style boat' },
+  { kind: 'benchy', label: '3DBenchy', title: 'Official 3DBenchy' },
 ];
 
 const bounds = (x: number, y: number, z: number): MeshBounds => ({
@@ -27,7 +27,7 @@ export function catalogBounds(kind: SampleKind): MeshBounds {
     case 'character':
       return bounds(28, 14, 34);
     case 'benchy':
-      return bounds(56, 18, 26);
+      return bounds(60, 31, 48);
   }
 }
 
@@ -40,7 +40,7 @@ export function createCatalogModel(kind: SampleKind, id: string): PlateModel {
     case 'character':
       return { id, name: 'Hero', graph: characterGraph(), offsetMm: { x: 0, y: 0 } };
     case 'benchy':
-      return { id, name: 'Benchy', graph: benchyGraph(), offsetMm: { x: 0, y: 0 } };
+      return { id, name: '3DBenchy', graph: benchyGraph(), offsetMm: { x: 0, y: 0 } };
   }
 }
 
@@ -153,8 +153,8 @@ function characterGraph(): NodeGraph {
 }
 
 /**
- * A blocky 3DBenchy-style boat: hull, pointed bow, cabin with a window, roof, and chimney.
- * Sized to sit on the smaller MSLA vat as well as an FDM bed.
+ * Procedural stand-in graph for the 3DBenchy catalog kind: hull, pointed bow, cabin, roof, and chimney.
+ * The bundled sample STL is the official classic 3DBenchy, not this graph.
  */
 function benchyGraph(): NodeGraph {
   return nodeGraphSchema.parse({

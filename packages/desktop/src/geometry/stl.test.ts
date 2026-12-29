@@ -24,6 +24,16 @@ describe('sample STL files', () => {
     });
   }
 
+  it('ships the official 3DBenchy STL unchanged', () => {
+    const bytes = new Uint8Array(readFileSync(join(sampleDir, 'benchy.stl')));
+    assert.equal(bytes.byteLength, 11_285_384);
+    const mesh = stlToMesh(bytes);
+    assert.equal(mesh.triangleCount, 225_706);
+    assert.ok(Math.abs(mesh.bounds.max.x - mesh.bounds.min.x - 60) < 0.05);
+    assert.ok(Math.abs(mesh.bounds.max.y - mesh.bounds.min.y - 31) < 0.05);
+    assert.ok(Math.abs(mesh.bounds.max.z - 48) < 0.05);
+  });
+
   it('reads a binary STL written by the exporter', () => {
     const source: CompiledMesh = {
       positions: new Float32Array([0, 0, 0, 2, 0, 0, 0, 2, 1]),
