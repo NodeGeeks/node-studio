@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isMakerJob, jobFromKinematics, type MakerJob } from './job.js';
 import { activeProfile, parseLibrary, seedLibrary, type ProfileLibrary } from './profiles.js';
 import { defaultPort, isPrinterProtocol, type PrinterProtocol } from './printer/types.js';
+import { parseThemeChoice, type ThemeChoice } from './theme.js';
 
 export interface PrinterLink {
   protocol: PrinterProtocol;
@@ -22,6 +23,7 @@ export interface MachineState {
   advanced: boolean;
   graphOpen: boolean;
   customMachine: boolean;
+  theme: ThemeChoice;
 }
 
 const linkSchema = z
@@ -62,6 +64,7 @@ export function seedMachineState(): MachineState {
     advanced: false,
     graphOpen: false,
     customMachine: false,
+    theme: 'system',
   };
 }
 
@@ -103,6 +106,7 @@ export function parseMachineState(raw: unknown): MachineState {
     advanced: savedFlag(record['advanced'], false),
     graphOpen: savedFlag(record['graphOpen'], false),
     customMachine: savedFlag(record['customMachine'], false),
+    theme: parseThemeChoice(record['theme']),
   };
 }
 
@@ -123,5 +127,6 @@ export function serializeMachineState(state: MachineState): string {
     advanced: state.advanced,
     graphOpen: state.graphOpen,
     customMachine: state.customMachine,
+    theme: state.theme,
   });
 }

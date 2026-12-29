@@ -6,7 +6,7 @@ function Chip({ children, onClick, disabled }: { children: string; onClick?: () 
     <button
       type="button"
       disabled={disabled}
-      className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+      className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
       onClick={onClick}
     >
       {children}
@@ -51,7 +51,7 @@ export function AuthStatus({
         <>
           {plain ? null : (
           <span
-            className="rounded border border-[#c4a36a] px-2 py-1 text-xs font-semibold tracking-wide text-[#c4a36a]"
+            className="rounded border border-[var(--ns-brass)] px-2 py-1 text-xs font-semibold tracking-wide text-[var(--ns-brass)]"
             title={bypassTitle}
           >
             Local bypass
@@ -62,7 +62,7 @@ export function AuthStatus({
       ) : null}
       {mode === 'signed-in' ? (
         <>
-          <span className="text-xs text-[#b3a89a]">{session?.email ?? 'Signed in'}</span>
+          <span className="text-xs text-[var(--ns-muted)]">{session?.email ?? 'Signed in'}</span>
           <Chip onClick={onSignOut}>Sign out</Chip>
         </>
       ) : null}
@@ -74,9 +74,9 @@ export function AuthStatus({
           <Chip onClick={onBypass}>Use local bypass</Chip>
         </>
       ) : null}
-      {error ? <span className="text-xs text-[#e07a5f]">{error}</span> : null}
+      {error ? <span className="text-xs text-[var(--ns-error)]">{error}</span> : null}
       {!error && config.notice && mode !== 'signed-in' ? (
-        <span className="text-xs text-[#b3a89a]">{config.notice}</span>
+        <span className="text-xs text-[var(--ns-muted)]">{config.notice}</span>
       ) : null}
     </div>
   );

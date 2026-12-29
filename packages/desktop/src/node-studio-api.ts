@@ -1,6 +1,7 @@
 import type { PrinterProfile } from '@nodestudio/shared';
 import type { DiscoveredPrinter, PrinterMonitorState, PrinterProtocol, PrinterTarget } from './printer/types';
 import type { PrintControl, PrintJobResult } from './printer/types';
+import type { ThemeChoice } from './theme';
 import type { UpdateSettings, UpdateStatus } from './updates';
 
 /** IPC channels shared by the Electron main process and the preload bridge. */
@@ -37,6 +38,9 @@ export const ipcChannels = {
   updateInstall: 'updates:install',
   updateOpenRelease: 'updates:open-release',
   updateStatus: 'updates:status',
+  themeSet: 'theme:set',
+  themeNative: 'theme:native',
+  themeSystemDark: 'theme:system-dark',
 } as const;
 
 export interface SaveProjectResult {
@@ -167,6 +171,9 @@ export interface NodeStudioAPI {
   installUpdate: () => Promise<UpdateStatus>;
   openReleasePage: () => Promise<void>;
   onUpdateStatus: (handler: (status: UpdateStatus) => void) => () => void;
+  setThemeChoice: (choice: ThemeChoice) => Promise<void>;
+  getSystemDark: () => Promise<boolean>;
+  onNativeTheme: (handler: (systemDark: boolean) => void) => () => void;
 }
 
-export type { UpdateSettings, UpdateStatus };
+export type { ThemeChoice, UpdateSettings, UpdateStatus };

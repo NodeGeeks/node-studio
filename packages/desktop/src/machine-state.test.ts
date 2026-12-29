@@ -9,6 +9,7 @@ describe('machine state first run', () => {
     assert.equal(fresh.job, null);
     assert.equal(fresh.advanced, false);
     assert.equal(fresh.graphOpen, false);
+    assert.equal(fresh.theme, 'system');
     assert.equal(seedMachineState().job, null);
   });
 

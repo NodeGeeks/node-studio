@@ -40,12 +40,12 @@ function Field({
 }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 flex items-baseline justify-between text-xs tracking-wide text-[#b3a89a]">
+      <span className="mb-1 flex items-baseline justify-between text-xs tracking-wide text-[var(--ns-muted)]">
         <span className="uppercase">{label}</span>
         <span>{unit}</span>
       </span>
       <input
-        className="w-full min-w-0 rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+        className="w-full min-w-0 rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
         type="number"
         min={min}
         max={max}
@@ -160,7 +160,7 @@ export function PrinterPanel({
     <button
       type="button"
       data-slice
-      className="rounded border border-[#c4a36a] bg-[#3a2c18] px-3 py-2 text-sm font-semibold text-[#c4a36a] disabled:opacity-40"
+      className="rounded border border-[var(--ns-brass)] bg-[var(--ns-accent)] px-3 py-2 text-sm font-semibold text-[var(--ns-brass)] disabled:opacity-40"
       disabled={!canSlice || slicing}
       onClick={onSlice}
     >
@@ -171,22 +171,22 @@ export function PrinterPanel({
   if (simple) {
     return (
       <aside
-        className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4"
+        className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[var(--ns-line)] bg-[var(--ns-panel)] px-4 py-4"
         data-job-panel={profile.kinematics}
       >
         <div>
           <h2 className="text-sm font-semibold tracking-wide">{shop ? 'Machine' : 'Printer'}</h2>
-          <p className="mt-1 text-xs text-[#b3a89a]" data-profile-id={profile.id}>
+          <p className="mt-1 text-xs text-[var(--ns-muted)]" data-profile-id={profile.id}>
             {profile.name}
           </p>
         </div>
         {sliceButton}
         {sliceNote ? (
-          <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-slicer-hint>
             {sliceNote}
           </p>
         ) : (
-          <p className="text-xs leading-relaxed text-[#b3a89a]">
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
             {resin
               ? 'Slice the model, then export the resin file. Supports are not in this window yet.'
               : mill
@@ -229,16 +229,16 @@ export function PrinterPanel({
         ) : null}
         {customMachine ? (
           <div className="space-y-2" data-axis-drives>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Axis drives</h3>
-            <p className="text-xs leading-relaxed text-[#b3a89a]">{axisSummary(profile)}</p>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Axis drives</h3>
+            <p className="text-xs leading-relaxed text-[var(--ns-muted)]">{axisSummary(profile)}</p>
             {(['x', 'y', 'z'] as const).map((axis) => {
               const drive = profile.axes[axis];
               return (
                 <div key={axis} className="grid min-w-0 grid-cols-2 gap-2">
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{axis} motion</span>
+                    <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">{axis} motion</span>
                     <select
-                      className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                      className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
                       aria-label={`${axis.toUpperCase()} motion`}
                       value={drive.motion}
                       onChange={(event) => setDrive(axis, event.target.value as AxisMotion)}
@@ -251,7 +251,7 @@ export function PrinterPanel({
                     </select>
                   </label>
                   {drive.motion === 'belt' ? (
-                    <p className="self-end pb-2 text-xs text-[#b3a89a]">Belt, no pitch</p>
+                    <p className="self-end pb-2 text-xs text-[var(--ns-muted)]">Belt, no pitch</p>
                   ) : (
                     <Field
                       label={`${axis.toUpperCase()} pitch`}
@@ -316,9 +316,9 @@ export function PrinterPanel({
         {laser ? (
           <div className="space-y-2" data-laser-settings>
             <label className="block">
-              <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Mode</span>
+              <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Mode</span>
               <select
-                className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
                 aria-label="Laser mode"
                 value={profile.laserMode}
                 onChange={(event) => {
@@ -352,9 +352,9 @@ export function PrinterPanel({
             </div>
           </div>
         ) : null}
-        {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
+        {error ? <p className="text-xs text-[var(--ns-error)]">{error}</p> : null}
         {shop ? (
-          <p className="text-xs leading-relaxed text-[#b3a89a]" data-shop-export>
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-shop-export>
             Export the G-code file and run it on the {mill ? 'mill' : 'laser'}.
           </p>
         ) : (
@@ -382,23 +382,23 @@ export function PrinterPanel({
   }
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[#3a342c] bg-[#1c1915] px-4 py-4">
+    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-r border-[var(--ns-line)] bg-[var(--ns-panel)] px-4 py-4">
       <div>
         <h2 className="text-sm font-semibold tracking-wide">{shop ? 'Machine' : 'Printer'}</h2>
-        <p className="mt-1 text-xs text-[#b3a89a]" data-profile-id={profile.id}>
+        <p className="mt-1 text-xs text-[var(--ns-muted)]" data-profile-id={profile.id}>
           {profile.name}
         </p>
       </div>
       {sliceButton}
       {sliceNote ? (
-        <p className="text-xs leading-relaxed text-[#b3a89a]" data-slicer-hint>
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-slicer-hint>
           {sliceNote}
         </p>
       ) : null}
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Saved profiles</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Saved profiles</span>
         <select
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Machine profile"
           value={profile.id}
           onChange={(event) => onLibrary(selectProfile(library, event.target.value))}
@@ -411,9 +411,9 @@ export function PrinterPanel({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Name</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Name</span>
         <input
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Profile name"
           value={profile.name}
           onChange={(event) => {
@@ -426,37 +426,37 @@ export function PrinterPanel({
       <div className="flex gap-2">
         <button
           type="button"
-          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+          className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
           onClick={() => onLibrary(duplicateActive(library, `profile-${crypto.randomUUID()}`))}
         >
           Save as new
         </button>
         <button
           type="button"
-          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] disabled:opacity-40"
+          className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] disabled:opacity-40"
           disabled={library.profiles.length < 2}
           onClick={() => onLibrary(removeProfile(library, profile.id))}
         >
           Delete
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-1 rounded border border-[#3a342c] p-1" role="group" aria-label="Kinematics">
+      <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ns-line)] p-1" role="group" aria-label="Kinematics">
         {(['FDM', 'MSLA', 'CNC', 'LASER'] as const).map((kinematics) => {
           const active = profile.kinematics === kinematics;
           const tone =
             kinematics === 'MSLA'
-              ? 'bg-[#1a333c] text-[#7ad7e2]'
+              ? 'bg-[var(--ns-msla-bg)] text-[var(--ns-msla)]'
               : kinematics === 'CNC'
-                ? 'bg-[#243326] text-[#9ad48a]'
+                ? 'bg-[var(--ns-cnc-bg)] text-[var(--ns-cnc)]'
                 : kinematics === 'LASER'
-                  ? 'bg-[#332428] text-[#e39b8a]'
-                  : 'bg-[#3a2c18] text-[#e39b3a]';
+                  ? 'bg-[var(--ns-laser-bg)] text-[var(--ns-laser)]'
+                  : 'bg-[var(--ns-accent)] text-[var(--ns-fdm)]';
           return (
             <button
               key={kinematics}
               type="button"
               aria-pressed={active}
-              className={`rounded px-2 py-1.5 text-sm ${active ? tone : 'text-[#b3a89a]'}`}
+              className={`rounded px-2 py-1.5 text-sm ${active ? tone : 'text-[var(--ns-muted)]'}`}
               onClick={() => onLibrary(selectKinematics(library, kinematics))}
             >
               {kinematics}
@@ -494,16 +494,16 @@ export function PrinterPanel({
         />
       </div>
       <div className="space-y-2" data-axis-drives>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Axis drives</h3>
-        <p className="text-xs leading-relaxed text-[#b3a89a]">{axisSummary(profile)}</p>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Axis drives</h3>
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">{axisSummary(profile)}</p>
         {(['x', 'y', 'z'] as const).map((axis) => {
           const drive = profile.axes[axis];
           return (
             <div key={axis} className="grid min-w-0 grid-cols-2 gap-2">
               <label className="block">
-                <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{axis} motion</span>
+                <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">{axis} motion</span>
                 <select
-                  className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                  className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
                   aria-label={`${axis.toUpperCase()} motion`}
                   value={drive.motion}
                   onChange={(event) => setDrive(axis, event.target.value as AxisMotion)}
@@ -516,7 +516,7 @@ export function PrinterPanel({
                 </select>
               </label>
               {drive.motion === 'belt' ? (
-                <p className="self-end pb-2 text-xs text-[#b3a89a]">Belt, no pitch</p>
+                <p className="self-end pb-2 text-xs text-[var(--ns-muted)]">Belt, no pitch</p>
               ) : (
                 <Field
                   label={`${axis.toUpperCase()} pitch`}
@@ -531,7 +531,7 @@ export function PrinterPanel({
             </div>
           );
         })}
-        <p className="text-xs leading-relaxed text-[#b3a89a]">
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           A linear bearing guides the carriage. Pitch is the lead screw or ball screw, in millimetres per revolution.
         </p>
       </div>
@@ -558,7 +558,7 @@ export function PrinterPanel({
       )}
       {mill ? (
         <div className="space-y-2" data-mill-settings>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Mill</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Mill</h3>
           <Field
             label="Tool diameter"
             unit="mm"
@@ -617,18 +617,18 @@ export function PrinterPanel({
               onChange={(millDepthMm) => commit({ ...profile, millDepthMm })}
             />
           </div>
-          <p className="text-xs leading-relaxed text-[#b3a89a]">
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
             Work area is the X, Y, and Z fields above, in millimetres. The path is a 2.5D pocket and contour. Nozzle and resin settings stay off this mill.
           </p>
         </div>
       ) : null}
       {laser ? (
         <div className="space-y-2" data-laser-settings>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Laser</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Laser</h3>
           <label className="block">
-            <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Mode</span>
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Mode</span>
             <select
-              className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+              className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
               aria-label="Laser mode"
               value={profile.laserMode}
               onChange={(event) => {
@@ -669,14 +669,14 @@ export function PrinterPanel({
             value={profile.laserPasses}
             onChange={(laserPasses) => commit({ ...profile, laserPasses })}
           />
-          <p className="text-xs leading-relaxed text-[#b3a89a]">
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
             Engrave uses M4 and the silhouette. Cut uses M3 and the outline. Power is the GRBL S value. Nozzle and resin settings stay off this laser.
           </p>
         </div>
       ) : null}
       {shop ? null : (
       <div className="space-y-2" data-print-settings={profile.kinematics}>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Print</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Print</h3>
         {shown.speed ? (
           <Field
             label="Print speed"
@@ -778,9 +778,9 @@ export function PrinterPanel({
         ) : null}
         {shown.antiAliasing ? (
           <label className="block">
-            <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Anti-aliasing</span>
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Anti-aliasing</span>
             <select
-              className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+              className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
               aria-label="Anti-aliasing"
               value={profile.antiAliasing}
               onChange={(event) => {
@@ -798,14 +798,14 @@ export function PrinterPanel({
             </select>
           </label>
         ) : null}
-        <p className="text-xs leading-relaxed text-[#b3a89a]">
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           {resin
             ? 'Burn-in layers stay at the burn-in exposure. Transition layers fade to the normal exposure. Lift height and lift speed are added to the time estimate.'
             : 'Speed and heat are saved with this printer. Resin exposure stays on the MSLA profile.'}
         </p>
       </div>
       )}
-      <p className="text-xs leading-relaxed text-[#b3a89a]">
+      <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
         {resin
           ? `Resin has no nozzle. In-plane features follow the ${profile.xyResolutionMicrons} µm pixel pitch (${floor.minXyMm} mm). Layers ${profile.minLayerHeightMm}–${profile.maxLayerHeightMm} mm. Material ${profile.materialType}.`
           : mill
@@ -825,7 +825,7 @@ export function PrinterPanel({
         value={profile.materialShrinkagePercent}
         onChange={(materialShrinkagePercent) => commit({ ...profile, materialShrinkagePercent })}
       />
-      <p className="text-xs leading-relaxed text-[#b3a89a]" data-shrinkage>
+      <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-shrinkage>
         {profile.materialShrinkagePercent > 0
           ? `Slice and export grow the mesh by ${shrinkageCompensation(profile.materialShrinkagePercent).toFixed(3)}× so the printed size matches the design. Clearance stays ${profile.clearanceToleranceMm} mm.`
           : `No shrinkage compensation. Slice and export keep the design size. Clearance stays ${profile.clearanceToleranceMm} mm.`}
@@ -833,7 +833,7 @@ export function PrinterPanel({
         </>
       )}
       {sliceNote ? null : (
-        <p className="text-xs leading-relaxed text-[#b3a89a]">
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           {resin
             ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
             : mill
@@ -843,9 +843,9 @@ export function PrinterPanel({
                 : 'Slice the compiled mesh. OrcaSlicer or PrusaSlicer runs when it is on PATH. Otherwise the bed shows a local slice plan.'}
         </p>
       )}
-      {error ? <p className="text-xs text-[#e07a5f]">{error}</p> : null}
+      {error ? <p className="text-xs text-[var(--ns-error)]">{error}</p> : null}
       {shop ? (
-        <p className="text-xs leading-relaxed text-[#b3a89a]" data-shop-export>
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-shop-export>
           Export the G-code file and run it on the {mill ? 'mill' : 'laser'}. A LAN send is not added: GRBL machines here are not a clear local printer protocol.
         </p>
       ) : (

@@ -39,6 +39,20 @@ describe('layer image', () => {
     assert.ok(bitmap.filledPixels > 20);
   });
 
+  it('paints a light bed when that color is requested', () => {
+    const bitmap = rasterizeLayer({
+      mesh: boxMesh(),
+      zMm: 5,
+      bed: { x: 40, y: 40 },
+      color: { r: 227, g: 155, b: 58 },
+      longEdge: 80,
+      bedColor: { r: 236, g: 228, b: 216 },
+      bedStroke: { r: 140, g: 120, b: 90 },
+    });
+    const corner = pixel(bitmap, 2, 2);
+    assert.equal(corner, 236);
+  });
+
   it('shows a smaller picture near the top of a taper than at the base', () => {
     const positions = new Float32Array([0, 0, 0, 20, 0, 0, 0, 20, 0, 10, 10, 20]);
     const indices = new Uint32Array([0, 1, 2, 0, 1, 3, 1, 2, 3, 2, 0, 3]);

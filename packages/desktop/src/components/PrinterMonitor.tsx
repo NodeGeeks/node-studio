@@ -31,13 +31,13 @@ function CameraView({ url, snapshot }: { url: string; snapshot: string | null })
   }, [parsed.ok, parsed.ok ? parsed.kind : '', parsed.ok ? parsed.url : '', snapshot]);
 
   const shown = snapshot ?? (parsed.ok ? (parsed.kind === 'snapshot' && !parsed.url.startsWith('data:') ? snapshotSrc(parsed.url, tick) : parsed.url) : '');
-  if (!shown) return <p className="break-words text-xs text-[#b3a89a]">No camera</p>;
-  if (failed) return <p className="break-words text-xs text-[#e07a5f]">Camera offline</p>;
+  if (!shown) return <p className="break-words text-xs text-[var(--ns-muted)]">No camera</p>;
+  if (failed) return <p className="break-words text-xs text-[var(--ns-error)]">Camera offline</p>;
   return (
     <img
       src={shown}
       alt="Printer camera"
-      className="h-24 w-full rounded border border-[#3a342c] object-cover"
+      className="h-24 w-full rounded border border-[var(--ns-line)] object-cover"
       onError={() => setFailed(true)}
     />
   );
@@ -117,12 +117,12 @@ export function PrinterMonitor({
         <button
           type="button"
           data-connect-printer
-          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+          className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
           onClick={() => setConnectOpen(true)}
         >
           Connect a printer
         </button>
-        <p className="text-xs leading-relaxed text-[#b3a89a]">Optional. You can export the file and skip this.</p>
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">Optional. You can export the file and skip this.</p>
       </section>
     );
   }
@@ -130,30 +130,30 @@ export function PrinterMonitor({
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#b3a89a]">Printer connection</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Printer connection</h3>
         {simple ? (
-          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">
+          <p className="mt-1 text-xs leading-relaxed text-[var(--ns-muted)]">
             {resin
               ? 'Enter the printer address if this printer can take the resin file. Otherwise export SL1.'
               : 'Enter the printer address on this network, then Connect.'}
           </p>
         ) : (
-          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{protocolHelp(link.protocol)}</p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--ns-muted)]">{protocolHelp(link.protocol)}</p>
         )}
       </div>
       {simple && !optionsOpen ? (
         <button
           type="button"
-          className="text-xs text-[#c4a36a]"
+          className="text-xs text-[var(--ns-brass)]"
           onClick={() => setOptionsOpen(true)}
         >
           More connection options
         </button>
       ) : (
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Connection</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Connection</span>
         <select
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Printer connection"
           value={link.protocol}
           onChange={(event) => {
@@ -171,9 +171,9 @@ export function PrinterMonitor({
       </label>
       )}
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Host</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Host</span>
         <input
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Printer host"
           placeholder="192.168.1.40"
           value={link.host}
@@ -182,9 +182,9 @@ export function PrinterMonitor({
       </label>
       {simple && !optionsOpen ? null : (
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Port</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Port</span>
         <input
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Printer port"
           type="number"
           min={1}
@@ -200,9 +200,9 @@ export function PrinterMonitor({
       )}
       {link.protocol === 'prusalink' ? (
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Username</span>
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Username</span>
           <input
-            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
             aria-label="PrusaLink username"
             placeholder="maker"
             value={link.username}
@@ -212,9 +212,9 @@ export function PrinterMonitor({
       ) : null}
       {link.protocol === 'bambu' ? (
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Serial</span>
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Serial</span>
           <input
-            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
             aria-label="Bambu serial"
             value={link.serial}
             onChange={(event) => onLink({ ...link, serial: event.target.value })}
@@ -223,9 +223,9 @@ export function PrinterMonitor({
       ) : null}
       {keyLabel(link.protocol) ? (
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">{keyLabel(link.protocol)}</span>
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">{keyLabel(link.protocol)}</span>
           <input
-            className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+            className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
             aria-label={keyLabel(link.protocol) ?? 'Printer key'}
             type="password"
             value={link.apiKey}
@@ -237,7 +237,7 @@ export function PrinterMonitor({
         <div className="space-y-1">
           <button
             type="button"
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)]"
             onClick={onDiscover}
           >
             Discover
@@ -246,7 +246,7 @@ export function PrinterMonitor({
             <button
               key={printer.mainboardId || printer.host}
               type="button"
-              className="block w-full rounded border border-[#3a342c] px-2 py-1 text-left text-xs text-[#f4efe6]"
+              className="block w-full rounded border border-[var(--ns-line)] px-2 py-1 text-left text-xs text-[var(--ns-text)]"
               onClick={() => onLink({ ...link, host: printer.host, port: 3030 })}
             >
               {printer.name} · {printer.model || 'SDCP'} · {printer.host}
@@ -256,24 +256,24 @@ export function PrinterMonitor({
       ) : null}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-2">
         <div>
-          <p className="text-sm text-[#f4efe6]" data-printer-connection={monitor.connection} data-printer-activity={monitor.activity}>
+          <p className="text-sm text-[var(--ns-text)]" data-printer-connection={monitor.connection} data-printer-activity={monitor.activity}>
             {monitorLabel(monitor)}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]" data-printer-detail>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--ns-muted)]" data-printer-detail>
             {monitor.detail}
           </p>
           {monitor.connection === 'connected' &&
           (monitor.activity === 'printing' || monitor.activity === 'paused') &&
           monitor.progress !== null ? (
-            <div className="mt-2 h-1.5 overflow-hidden rounded bg-[#3a342c]" data-print-progress={monitor.progress}>
-              <div className="h-full bg-[#d6ff4a]" style={{ width: `${Math.round(monitor.progress * 100)}%` }} />
+            <div className="mt-2 h-1.5 overflow-hidden rounded bg-[var(--ns-line)]" data-print-progress={monitor.progress}>
+              <div className="h-full bg-[var(--ns-lime)]" style={{ width: `${Math.round(monitor.progress * 100)}%` }} />
             </div>
           ) : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               data-printer-connect
-              className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
+              className="rounded border border-[var(--ns-brass)] px-2.5 py-1 text-sm text-[var(--ns-brass)] disabled:opacity-40"
               disabled={!hostReady}
               onClick={onConnect}
             >
@@ -281,7 +281,7 @@ export function PrinterMonitor({
             </button>
             <button
               type="button"
-              className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] disabled:opacity-40"
+              className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] disabled:opacity-40"
               disabled={!watching && monitor.connection === 'disconnected'}
               onClick={onDisconnect}
             >
@@ -291,7 +291,7 @@ export function PrinterMonitor({
               <button
                 type="button"
                 data-send-print
-                className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] disabled:opacity-40"
+                className="rounded border border-[var(--ns-brass)] px-2.5 py-1 text-sm text-[var(--ns-brass)] disabled:opacity-40"
                 disabled={!canSend || monitor.connection !== 'connected' || sending}
                 onClick={onSend}
               >
@@ -299,17 +299,17 @@ export function PrinterMonitor({
               </button>
             ) : null}
             {monitor.connection === 'connected' && monitor.activity === 'printing' ? (
-              <button type="button" data-pause-print className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]" onClick={onPause}>
+              <button type="button" data-pause-print className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)]" onClick={onPause}>
                 Pause
               </button>
             ) : null}
             {monitor.connection === 'connected' && monitor.activity === 'paused' ? (
-              <button type="button" data-resume-print className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6]" onClick={onResume}>
+              <button type="button" data-resume-print className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)]" onClick={onResume}>
                 Resume
               </button>
             ) : null}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#b3a89a]" data-print-note>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--ns-muted)]" data-print-note>
             {link.protocol === 'sdcp'
               ? 'Status and camera only. A Prusa SL1 file is not sent to a ChiTu printer.'
               : resin && link.protocol !== 'prusalink'
@@ -328,22 +328,22 @@ export function PrinterMonitor({
         <CameraView url={cameraUrl} snapshot={cameraSnapshot} />
       </div>
       {monitor.cameraNote && !cameraSnapshot && !manual.ok ? (
-        <p className="text-xs leading-relaxed text-[#b3a89a]">{monitor.cameraNote}</p>
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">{monitor.cameraNote}</p>
       ) : null}
       {simple && !optionsOpen ? null : (
         <>
       <label className="block">
-        <span className="mb-1 block text-xs uppercase tracking-wide text-[#b3a89a]">Camera URL</span>
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Camera URL</span>
         <input
-          className="w-full rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           aria-label="Camera URL"
           placeholder="http://192.168.1.40/webcam/?action=stream"
           value={link.cameraUrl}
           onChange={(event) => onLink({ ...link, cameraUrl: event.target.value })}
         />
       </label>
-      {cameraMessage ? <p className="text-xs text-[#e07a5f]">{cameraMessage}</p> : null}
-      <p className="text-xs text-[#b3a89a]">MJPEG or a snapshot. Shown beside the monitor. A dead camera stays on this panel.</p>
+      {cameraMessage ? <p className="text-xs text-[var(--ns-error)]">{cameraMessage}</p> : null}
+      <p className="text-xs text-[var(--ns-muted)]">MJPEG or a snapshot. Shown beside the monitor. A dead camera stays on this panel.</p>
         </>
       )}
     </section>

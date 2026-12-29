@@ -23,16 +23,16 @@ export function UpdatesPanel({
 }) {
   return (
     <div
-      className="absolute right-0 z-30 mt-1 w-80 rounded border border-[#3a342c] bg-[#1c1915] p-3 shadow-lg"
+      className="absolute right-0 z-30 mt-1 w-80 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)] p-3 shadow-lg"
       data-updates-panel
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-semibold text-[#f4efe6]">Updates</p>
-        <button type="button" className="text-xs text-[#c4a36a]" onClick={onClose}>
+        <p className="text-sm font-semibold text-[var(--ns-text)]">Updates</p>
+        <button type="button" className="text-xs text-[var(--ns-brass)]" onClick={onClose}>
           Close
         </button>
       </div>
-      <label className="mt-3 flex items-start gap-2 text-sm text-[#f4efe6]">
+      <label className="mt-3 flex items-start gap-2 text-sm text-[var(--ns-text)]">
         <input
           type="checkbox"
           className="mt-1"
@@ -42,7 +42,7 @@ export function UpdatesPanel({
         />
         <span>
           Look for a new version when NodeStudio opens
-          <span className="mt-1 block text-xs text-[#b3a89a]">
+          <span className="mt-1 block text-xs text-[var(--ns-muted)]">
             Off until you turn it on. NodeStudio asks before downloading or installing.
           </span>
         </span>
@@ -52,7 +52,7 @@ export function UpdatesPanel({
           type="button"
           data-update-check
           disabled={busy}
-          className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+          className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
           onClick={onCheck}
         >
           Check for updates
@@ -61,7 +61,7 @@ export function UpdatesPanel({
           <button
             type="button"
             disabled={busy}
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
             onClick={onDownload}
           >
             Download
@@ -71,7 +71,7 @@ export function UpdatesPanel({
           <button
             type="button"
             disabled={busy}
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
             onClick={onInstall}
           >
             Install and restart
@@ -81,7 +81,7 @@ export function UpdatesPanel({
           <button
             type="button"
             disabled={busy}
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
             onClick={onOpenRelease}
           >
             Open download page
@@ -89,11 +89,11 @@ export function UpdatesPanel({
         ) : null}
       </div>
       {status?.message ? (
-        <p className="mt-3 text-xs text-[#b3a89a]" data-update-status>
+        <p className="mt-3 text-xs text-[var(--ns-muted)]" data-update-status>
           {status.message}
         </p>
       ) : (
-        <p className="mt-3 text-xs text-[#b3a89a]" data-update-status>
+        <p className="mt-3 text-xs text-[var(--ns-muted)]" data-update-status>
           {lookOnOpen ? 'NodeStudio will look when it opens.' : 'Looking for a new version is off.'}
         </p>
       )}

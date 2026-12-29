@@ -5,6 +5,7 @@ import { FirstRun } from './components/FirstRun';
 import { Meshy } from './components/Meshy';
 import { NodeCanvas } from './components/NodeCanvas';
 import { PrinterPanel } from './components/PrinterPanel';
+import { ThemeControl } from './components/ThemeControl';
 import { UpdatesPanel } from './components/UpdatesPanel';
 import { Viewport } from './components/Viewport';
 import { createDesignClient } from './design/client';
@@ -17,6 +18,8 @@ import { bedNotices, featureNotices } from './geometry/process-rules';
 import { jobFromKinematics, libraryForJob, meshyHint, plainSliceNote, type MakerJob } from './job';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
+import type { ThemeChoice } from './theme';
+import { applyResolvedTheme, systemPrefersDark } from './theme-dom';
 import type { UpdateStatus } from './updates';
 import { disconnectedMonitor, parsePrinterAddress, type PrinterMonitorState } from './printer/moonraker';
 import type { DiscoveredPrinter, PrinterTarget } from './printer/types';
@@ -89,7 +92,7 @@ function ToolbarButton({
     <button
       type="button"
       disabled={disabled}
-      className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+      className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
       onClick={onClick}
     >
       {children}
@@ -117,6 +120,7 @@ export function App() {
   const [advanced, setAdvanced] = useState(seeded.advanced);
   const [graphOpen, setGraphOpen] = useState(seeded.graphOpen);
   const [customMachine, setCustomMachine] = useState(seeded.customMachine);
+  const [theme, setTheme] = useState<ThemeChoice>(seeded.theme);
   const [changingJob, setChangingJob] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
@@ -268,6 +272,7 @@ export function App() {
           setAdvanced(parsed.advanced);
           setGraphOpen(parsed.graphOpen);
           setCustomMachine(parsed.customMachine);
+          setTheme(parsed.theme);
         }
       } catch {
         // The seed library stays on screen when the saved file cannot be read.
@@ -291,6 +296,7 @@ export function App() {
         advanced,
         graphOpen,
         customMachine,
+        theme,
       });
       if (api?.writeMachine) {
         void api.writeMachine(contents).catch((error: unknown) => {
@@ -301,7 +307,35 @@ export function App() {
       }
     }, 250);
     return () => window.clearTimeout(handle);
-  }, [api, library, link, job, advanced, graphOpen, customMachine, machineReady]);
+  }, [api, library, link, job, advanced, graphOpen, customMachine, theme, machineReady]);
+
+  useEffect(() => {
+    const apply = (systemDark = systemPrefersDark()) => {
+      applyResolvedTheme(theme, systemDark);
+      if (api?.setThemeChoice) void api.setThemeChoice(theme);
+    };
+    apply();
+    if (theme === 'system' && api?.getSystemDark) {
+      void api.getSystemDark().then((systemDark) => apply(systemDark));
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onMedia = () => {
+      if (theme !== 'system') return;
+      if (api?.getSystemDark) {
+        void api.getSystemDark().then((systemDark) => apply(systemDark));
+        return;
+      }
+      apply(media.matches);
+    };
+    media.addEventListener('change', onMedia);
+    const stop = api?.onNativeTheme?.((systemDark) => {
+      if (theme === 'system') apply(systemDark);
+    });
+    return () => {
+      media.removeEventListener('change', onMedia);
+      stop?.();
+    };
+  }, [api, theme]);
 
   useEffect(() => {
     if (!api?.getUpdateSettings) return undefined;
@@ -806,16 +840,27 @@ export function App() {
           : `FDM bed ${profile.buildVolumeMm.x} × ${profile.buildVolumeMm.y} × ${profile.buildVolumeMm.z} mm. Wall floor ${(2 * profile.nozzleDiameterMm).toFixed(2)} mm (2 × ${profile.nozzleDiameterMm} mm nozzle).`;
 
   if (!machineReady) {
-    return <div className="flex h-full items-center justify-center text-sm text-[#b3a89a]">Opening NodeStudio…</div>;
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-[var(--ns-muted)]" data-resolved-theme-screen>
+        Opening NodeStudio…
+      </div>
+    );
   }
 
   if (job === null || changingJob) {
-    return <FirstRun onComplete={applyJob} onCancel={changingJob ? () => setChangingJob(false) : undefined} />;
+    return (
+      <FirstRun
+        onComplete={applyJob}
+        onCancel={changingJob ? () => setChangingJob(false) : undefined}
+        theme={theme}
+        onTheme={setTheme}
+      />
+    );
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-job={job} data-advanced={advanced ? 'true' : 'false'}>
-      <header className="flex flex-wrap items-center gap-2 border-b border-[#3a342c] bg-[#1c1915] px-4 py-2">
+      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--ns-line)] bg-[var(--ns-panel)] px-4 py-2">
         <div
           className="h-3 w-3 rounded-sm"
           style={{
@@ -831,7 +876,7 @@ export function App() {
         />
         <div className="min-w-0">
           <p className="text-sm font-semibold tracking-wide">NodeStudio</p>
-          <p className="truncate text-xs text-[#b3a89a]">{label}</p>
+          <p className="truncate text-xs text-[var(--ns-muted)]">{label}</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {advanced && auth.ready ? (
@@ -846,7 +891,7 @@ export function App() {
               onLeaveBypass={auth.leaveBypass}
             />
           ) : advanced ? (
-            <span className="text-xs text-[#b3a89a]">Checking sign-in…</span>
+            <span className="text-xs text-[var(--ns-muted)]">Checking sign-in…</span>
           ) : auth.session ? (
             <AuthStatus
               config={auth.config}
@@ -860,6 +905,7 @@ export function App() {
               plain
             />
           ) : null}
+          <ThemeControl choice={theme} onChoice={setTheme} />
           <ToolbarButton onClick={() => setChangingJob(true)}>Change job</ToolbarButton>
           <div className="relative">
             <ToolbarButton onClick={() => setUpdatesOpen((current) => !current)}>Updates</ToolbarButton>
@@ -969,7 +1015,7 @@ export function App() {
             <div className="relative">
               <ToolbarButton onClick={() => setMoreOpen((current) => !current)}>More</ToolbarButton>
               {moreOpen ? (
-                <div className="absolute right-0 z-20 mt-1 flex min-w-36 flex-col gap-1 rounded border border-[#3a342c] bg-[#1c1915] p-2">
+                <div className="absolute right-0 z-20 mt-1 flex min-w-36 flex-col gap-1 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)] p-2">
                   <ToolbarButton onClick={() => void onExport('stl')} disabled={!api || !mesh}>
                     Export STL
                   </ToolbarButton>
@@ -1011,7 +1057,7 @@ export function App() {
         </div>
       </header>
       {advanced || projectNote ? (
-      <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]" data-project-home>
+      <p className="border-b border-[var(--ns-line)] px-4 py-1 text-xs text-[var(--ns-muted)]" data-project-home>
         {projectNote ??
           (localBypass
             ? projectStorageNote('disk')
@@ -1020,9 +1066,9 @@ export function App() {
               : 'Sign in to save a project to your account. Save and Open still use this computer.')}
       </p>
       ) : null}
-      {fileError ? <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#e07a5f]">{fileError}</p> : null}
+      {fileError ? <p className="border-b border-[var(--ns-line)] px-4 py-1 text-xs text-[var(--ns-error)]">{fileError}</p> : null}
       {!api && advanced ? (
-        <p className="border-b border-[#3a342c] px-4 py-1 text-xs text-[#b3a89a]">
+        <p className="border-b border-[var(--ns-line)] px-4 py-1 text-xs text-[var(--ns-muted)]">
           File dialogs and sign-in run in the Electron window. Meshy still stays on this computer.
         </p>
       ) : null}
@@ -1159,9 +1205,9 @@ export function App() {
               }}
             />
           </div>
-          <div className={`flex flex-col border-t border-[#3a342c] ${graphOpen ? 'min-h-64 flex-1' : ''}`}>
-            <div className="flex items-center justify-between border-b border-[#3a342c] px-3 py-1">
-              <p className="text-xs text-[#b3a89a]">
+          <div className={`flex flex-col border-t border-[var(--ns-line)] ${graphOpen ? 'min-h-64 flex-1' : ''}`}>
+            <div className="flex items-center justify-between border-b border-[var(--ns-line)] px-3 py-1">
+              <p className="text-xs text-[var(--ns-muted)]">
                 {graphOpen
                   ? selected?.stlBase64
                     ? `${selected.name} is an imported STL. Drag it to move it. Duplicate, rotate, and scale stay inside the build volume. Right-click to delete it.`
@@ -1173,7 +1219,7 @@ export function App() {
               <button
                 type="button"
                 data-graph-toggle
-                className="rounded border border-[#3a342c] px-2 py-0.5 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+                className="rounded border border-[var(--ns-line)] px-2 py-0.5 text-xs text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
                 onClick={() => setGraphOpen((current) => !current)}
               >
                 {graphOpen ? 'Hide graph' : 'Show graph'}

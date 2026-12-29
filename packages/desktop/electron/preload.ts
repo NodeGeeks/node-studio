@@ -94,6 +94,17 @@ const api: NodeStudioAPI = {
       ipcRenderer.removeListener(ipcChannels.updateStatus, listener);
     };
   },
+  setThemeChoice: (choice) => ipcRenderer.invoke(ipcChannels.themeSet, choice),
+  getSystemDark: () => ipcRenderer.invoke(ipcChannels.themeSystemDark),
+  onNativeTheme: (handler) => {
+    const listener = (_event: IpcRendererEvent, systemDark: unknown) => {
+      if (typeof systemDark === 'boolean') handler(systemDark);
+    };
+    ipcRenderer.on(ipcChannels.themeNative, listener);
+    return () => {
+      ipcRenderer.removeListener(ipcChannels.themeNative, listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('nodeStudioAPI', api);

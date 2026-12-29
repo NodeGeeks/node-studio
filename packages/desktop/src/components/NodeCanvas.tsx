@@ -12,6 +12,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import type { GraphNode, NodeGraph, PrinterProfile } from '@nodestudio/shared';
+import { useResolvedTheme } from '../theme-dom';
 import '@xyflow/react/dist/style.css';
 import {
   addEdge,
@@ -72,6 +73,7 @@ function CanvasSurface({
   profile: PrinterProfile;
   onChange: (graph: NodeGraph) => void;
 }) {
+  const theme = useResolvedTheme();
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [editError, setEditError] = useState<string | null>(null);
   const laidOut = useMemo(() => layoutPositions(graph), [graph]);
@@ -199,14 +201,14 @@ function CanvasSurface({
 
   return (
     <GraphActionsProvider commit={commit}>
-      <div className="flex h-full min-h-0 flex-col bg-[#14120f]">
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#3a342c] px-2 py-1.5">
+      <div className="flex h-full min-h-0 flex-col bg-[var(--ns-bg)]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-[var(--ns-line)] px-2 py-1.5">
           <p className="mr-1 text-xs font-semibold tracking-wide">Graph</p>
           {addKinds.map((item) => (
             <button
               key={item.kind}
               type="button"
-              className="rounded border border-[#3a342c] px-2 py-0.5 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+              className="rounded border border-[var(--ns-line)] px-2 py-0.5 text-xs text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
               onClick={() => {
                 try {
                   apply(addNode(graph, createDefaultNode(item.kind, profile, createNodeId('n'))));
@@ -218,14 +220,14 @@ function CanvasSurface({
               {item.label}
             </button>
           ))}
-          <span className="ml-auto text-[10px] uppercase tracking-wide text-[#b3a89a]">{graph.nodes.length} nodes</span>
+          <span className="ml-auto text-[10px] uppercase tracking-wide text-[var(--ns-muted)]">{graph.nodes.length} nodes</span>
         </div>
-        {editError ? <p className="px-2 py-1 text-xs text-[#e07a5f]">{editError}</p> : null}
+        {editError ? <p className="px-2 py-1 text-xs text-[var(--ns-error)]">{editError}</p> : null}
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0">
             <ReactFlow
               className="nodestudio-flow"
-              colorMode="dark"
+              colorMode={theme}
               nodes={nodes}
               edges={edges}
               nodeTypes={flowNodeTypes}
@@ -239,12 +241,12 @@ function CanvasSurface({
               fitView
               deleteKeyCode={['Backspace', 'Delete']}
               proOptions={{ hideAttribution: false }}
-              defaultEdgeOptions={{ style: { stroke: '#c4a36a', strokeWidth: 1.5 } }}
+              defaultEdgeOptions={{ style: { stroke: 'var(--ns-brass)', strokeWidth: 1.5 } }}
               minZoom={0.2}
               maxZoom={1.8}
             >
               <FitOnChange signature={signature} />
-              <Background color="#3a342c" gap={18} />
+              <Background color="var(--ns-line)" gap={18} />
               <Controls showInteractive={false} />
             </ReactFlow>
           </div>

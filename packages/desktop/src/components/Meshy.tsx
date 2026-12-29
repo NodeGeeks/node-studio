@@ -200,17 +200,17 @@ export function Meshy({
       : 'Live API';
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l border-[#3a342c] bg-[#1c1915]">
-      <div className="border-b border-[#3a342c] px-3 py-3">
+    <aside className="flex w-80 shrink-0 flex-col border-l border-[var(--ns-line)] bg-[var(--ns-panel)]">
+      <div className="border-b border-[var(--ns-line)] px-3 py-3">
         <h2 className="text-sm font-semibold tracking-wide">Meshy</h2>
-        <p className="mt-1 text-xs text-[#c4a36a]" data-design-mode={client.mode}>
+        <p className="mt-1 text-xs text-[var(--ns-brass)]" data-design-mode={client.mode}>
           {modeLabel}
         </p>
-        <p className="mt-1 text-xs leading-relaxed text-[#b3a89a]">{shownHint}</p>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--ns-muted)]">{shownHint}</p>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-live="polite">
         {messages.length === 0 ? (
-          <p className="text-xs leading-relaxed text-[#b3a89a]">
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
             {profile.kinematics === 'MSLA'
               ? 'Describe a resin part to Meshy. Generate Model on Plate builds a graph for this vat.'
               : profile.kinematics === 'CNC'
@@ -224,29 +224,29 @@ export function Meshy({
           <p
             key={`${message.role}-${index}`}
             className={`whitespace-pre-wrap rounded px-2 py-1.5 text-sm leading-relaxed ${
-              message.role === 'user' ? 'ml-4 bg-[#3a2c18]' : 'mr-4 bg-[#241f1a] text-[#f4efe6]'
+              message.role === 'user' ? 'ml-4 bg-[var(--ns-accent)]' : 'mr-4 bg-[var(--ns-bubble)] text-[var(--ns-text)]'
             }`}
           >
             {message.content || (message.role === 'assistant' && busy ? '…' : '')}
-            {message.imageName ? <span className="mt-1 block text-xs text-[#c4a36a]">Reference image: {message.imageName}</span> : null}
+            {message.imageName ? <span className="mt-1 block text-xs text-[var(--ns-brass)]">Reference image: {message.imageName}</span> : null}
           </p>
         ))}
       </div>
       {!signedIn ? (
-        <p className="px-3 pb-1 text-xs text-[#b3a89a]">
+        <p className="px-3 pb-1 text-xs text-[var(--ns-muted)]">
           {plain ? 'Sign in to use Meshy with your account.' : 'Sign in to use Meshy, or choose local bypass.'}
         </p>
       ) : null}
-      {error ? <p className="px-3 pb-1 text-xs text-[#e07a5f]">{error}</p> : null}
+      {error ? <p className="px-3 pb-1 text-xs text-[var(--ns-error)]">{error}</p> : null}
       <form
-        className="border-t border-[#3a342c] px-3 py-3"
+        className="border-t border-[var(--ns-line)] px-3 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           void send();
         }}
       >
         <textarea
-          className="h-20 w-full resize-none rounded border border-[#3a342c] bg-[#14120f] px-2 py-1.5 text-sm text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+          className="h-20 w-full resize-none rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
           placeholder={
             profile.kinematics === 'MSLA'
               ? 'Ask Meshy about a resin part…'
@@ -282,13 +282,13 @@ export function Meshy({
             type="button"
             data-attach-reference
             disabled={disabled || busy || !signedIn}
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
             onClick={() => fileRef.current?.click()}
           >
             Attach image
           </button>
           {image ? (
-            <span className="text-xs text-[#c4a36a]" data-reference-name>
+            <span className="text-xs text-[var(--ns-brass)]" data-reference-name>
               {image.name}
               <button type="button" className="ml-2 underline" onClick={() => setImage(null)}>
                 Remove
@@ -298,7 +298,7 @@ export function Meshy({
           <button
             type="submit"
             disabled={disabled || busy || !signedIn || (draft.trim().length === 0 && !image)}
-            className="rounded border border-[#3a342c] px-2.5 py-1 text-sm text-[#f4efe6] enabled:hover:border-[#c4a36a] disabled:opacity-40"
+            className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] enabled:hover:border-[var(--ns-brass)] disabled:opacity-40"
           >
             Send
           </button>
@@ -306,7 +306,7 @@ export function Meshy({
             type="button"
             data-generate
             disabled={disabled || busy || !signedIn || (draft.trim().length === 0 && lastUserText().length === 0 && !image)}
-            className="rounded border border-[#c4a36a] px-2.5 py-1 text-sm text-[#c4a36a] enabled:hover:bg-[#3a2c18] disabled:opacity-40"
+            className="rounded border border-[var(--ns-brass)] px-2.5 py-1 text-sm text-[var(--ns-brass)] enabled:hover:bg-[var(--ns-accent)] disabled:opacity-40"
             onClick={() => void generate()}
           >
             Generate Model on Plate

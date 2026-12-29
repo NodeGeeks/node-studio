@@ -25,6 +25,7 @@ export interface ResinLayerImage {
   antiAliasing: AntiAliasing;
   width: number;
   height: number;
+  gray: Uint8Array;
   rgba: Uint8ClampedArray;
   filledPixels: number;
 }
@@ -93,6 +94,7 @@ export function sliceResin(input: {
       antiAliasing: input.profile.antiAliasing,
       width: image.width,
       height: image.height,
+      gray: image.gray,
       rgba: maskPreviewRgba(image.gray, resinColor),
       filledPixels: image.filledPixels,
     };
