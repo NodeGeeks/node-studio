@@ -9,6 +9,7 @@ import {
 import type { CompiledMesh } from '../geometry/mesh.js';
 import { formatDuration } from './axis-motion.js';
 import { maskPreviewRgba, rasterizeMask } from './layer-image.js';
+import { paintResinSupports, type ResinSupportPlan } from './resin-supports.js';
 import { encodeSl1, nativeMaskSize, sl1Machine, sl1ScheduleMatches, type Sl1Archive } from './sl1.js';
 import { planSlices, type SlicePlan } from './slice-plan.js';
 
@@ -64,11 +65,41 @@ export function resinTimeNote(profile: PrinterProfile, layerCount: number): stri
  * layers use the profile exposures. This does not call a filament slicer
  * and it does not build a nozzle toolpath.
  */
+function maskWithSupports(input: {
+  mesh: CompiledMesh;
+  zMm: number;
+  bed: { x: number; y: number };
+  antiAliasing: PrinterProfile['antiAliasing'];
+  longEdge?: number;
+  size?: { width: number; height: number };
+  supports?: ResinSupportPlan | null;
+}): { width: number; height: number; gray: Uint8Array; filledPixels: number } {
+  const image = rasterizeMask({
+    mesh: input.mesh,
+    zMm: input.zMm,
+    bed: input.bed,
+    antiAliasing: input.antiAliasing,
+    longEdge: input.longEdge,
+    size: input.size,
+  });
+  if (!input.supports || input.supports.supports.length === 0) return image;
+  const extra = paintResinSupports({
+    gray: image.gray,
+    width: image.width,
+    height: image.height,
+    bed: input.bed,
+    zMm: input.zMm,
+    plan: input.supports,
+  });
+  return { ...image, filledPixels: image.filledPixels + extra };
+}
+
 export function sliceResin(input: {
   mesh: CompiledMesh;
   profile: PrinterProfile;
   bed: { x: number; y: number };
   maxLayers?: number;
+  supports?: ResinSupportPlan | null;
 }): ResinSlice {
   if (input.profile.kinematics !== 'MSLA') {
     throw new Error('Resin slice is for MSLA profiles. FDM slicing is unchanged.');
@@ -79,12 +110,13 @@ export function sliceResin(input: {
     maxLayers: input.maxLayers,
   });
   const layers: ResinLayerImage[] = plan.layers.map((layer) => {
-    const image = rasterizeMask({
+    const image = maskWithSupports({
       mesh: input.mesh,
       zMm: layer.zMm,
       bed: input.bed,
       antiAliasing: input.profile.antiAliasing,
       longEdge: resinPreviewLongEdge,
+      supports: input.supports,
     });
     return {
       index: layer.index,
@@ -134,13 +166,14 @@ export function resinSliceNote(
     : ` The preview keeps all ${profile.burnInLayerCount} burn-in layers at ${profile.burnInExposureTimeS} s. An SL1 or SL1S fades after the first layer.`;
   const range = profile.exposureTimeS > 60 ? ' SL1 normal exposure must be 60 s or less.' : '';
   const coarsened = plan.note.includes('raised') ? ' Layer height was raised so the slice stays readable.' : '';
+  const supportNote = ' Supports are painted into the mask when they have been generated.';
   const burn =
     profile.burnInLayerCount > 0
       ? `${profile.burnInLayerCount} burn-in at ${profile.burnInExposureTimeS} s`
       : 'no burn-in layers';
   const transition =
     profile.transitionLayerCount > 0 ? `${profile.transitionLayerCount} transition` : 'no transition layers';
-  return `MSLA slice at ${plan.layerHeightMm} mm. ${plan.layers.length} layer images, ${burn}, ${transition}, then ${profile.exposureTimeS} s. Anti-aliasing is ${aa}. Resin has no nozzle. This slice is not sent to Moonraker. Export writes a Prusa SL1 archive, a zip of config.ini and one 8-bit grayscale PNG per layer. ${printer}${plateau}${range}${coarsened}`;
+  return `MSLA slice at ${plan.layerHeightMm} mm. ${plan.layers.length} layer images, ${burn}, ${transition}, then ${profile.exposureTimeS} s. Anti-aliasing is ${aa}. Resin has no nozzle. This slice is not sent to Moonraker. Export writes a Prusa SL1 archive, a zip of config.ini and one 8-bit grayscale PNG per layer. ${printer}${plateau}${range}${coarsened}${supportNote}`;
 }
 
 /** Text record of the resin slice. The printer file is the SL1 archive, not this list. */
@@ -170,6 +203,7 @@ export async function resinSliceArchive(input: {
   bed: { x: number; y: number };
   jobName: string;
   now?: Date;
+  supports?: ResinSupportPlan | null;
 }): Promise<Sl1Archive> {
   if (input.profile.kinematics !== 'MSLA') {
     throw new Error('Resin slice is for MSLA profiles. FDM slicing is unchanged.');
@@ -182,12 +216,13 @@ export async function resinSliceArchive(input: {
     const layer = plan.layers[index];
     if (!layer) continue;
     layers.push({
-      gray: rasterizeMask({
+      gray: maskWithSupports({
         mesh: input.mesh,
         zMm: layer.zMm,
         bed: input.bed,
         antiAliasing: input.profile.antiAliasing,
         size,
+        supports: input.supports,
       }).gray,
     });
     if (index % 4 === 3) await new Promise((resolve) => setTimeout(resolve, 0));

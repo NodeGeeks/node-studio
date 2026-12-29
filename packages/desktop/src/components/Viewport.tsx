@@ -10,6 +10,7 @@ import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
 import { maskPreviewRgba, rasterizeLayer } from '../slicer/layer-image';
 import type { ResinLayerImage } from '../slicer/resin-slice';
+import type { ResinSupport, ResinSupportPlan } from '../slicer/resin-supports';
 import type { SliceLayer } from '../slicer/slice-plan';
 import {
   layerBedRgb,
@@ -258,6 +259,68 @@ function ModelView({
   );
 }
 
+function SupportView({
+  mesh,
+  supports,
+  pickedIds,
+  onPick,
+  onHit,
+}: {
+  mesh: CompiledMesh;
+  supports: ResinSupport[];
+  pickedIds: string[];
+  onPick: (id: string) => void;
+  onHit: () => void;
+}) {
+  const geometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(cadPositionsToThree(mesh.positions), 3));
+    geo.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+    geo.computeVertexNormals();
+    return geo;
+  }, [mesh]);
+
+  useEffect(
+    () => () => {
+      geometry.dispose();
+    },
+    [geometry],
+  );
+
+  const pickAt = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    onHit();
+    const point = event.point;
+    const cadX = point.x;
+    const cadY = -point.z;
+    let best: ResinSupport | null = null;
+    let bestDist = Infinity;
+    for (const support of supports) {
+      const dist = Math.hypot(support.x - cadX, support.y - cadY);
+      if (dist < bestDist) {
+        best = support;
+        bestDist = dist;
+      }
+    }
+    if (best && bestDist < 4) onPick(best.id);
+  };
+
+  const picked = pickedIds.length > 0;
+
+  return (
+    <mesh geometry={geometry} onPointerDown={pickAt} data-resin-support-mesh="">
+      <meshStandardMaterial
+        color={picked ? '#f0d48a' : '#d7c4a3'}
+        emissive={picked ? '#c4a36a' : '#000000'}
+        emissiveIntensity={picked ? 0.25 : 0}
+        roughness={0.42}
+        metalness={0.04}
+      />
+    </mesh>
+  );
+}
+
 function BedPicker({
   volume,
   onClear,
@@ -503,7 +566,7 @@ function LayerPreview({
       <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
       <p className="mt-1 text-[10px] leading-snug text-[var(--ns-muted)]">
         {image
-          ? `Resin layer image. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
+          ? `Resin layer image, including supports when they were generated. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
           : kinematics === 'FDM'
             ? 'Filled shape of this layer. Lime is the model. Cyan is filament support.'
             : 'Filled shape of this layer on the bed.'}
@@ -542,6 +605,10 @@ export function Viewport({
   profile,
   motionNote,
   previewMesh,
+  supportMesh,
+  supportPlan,
+  pickedSupportIds,
+  onPickSupport,
 }: {
   volume: BuildVolumeMm;
   kinematics: Kinematics;
@@ -565,6 +632,10 @@ export function Viewport({
   onAdd: (kind: SampleKind) => void;
   onImportFile: () => void;
   previewMesh: CompiledMesh | null;
+  supportMesh?: CompiledMesh | null;
+  supportPlan?: ResinSupportPlan | null;
+  pickedSupportIds?: string[];
+  onPickSupport?: (id: string) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const hitModel = useRef(false);
@@ -660,6 +731,17 @@ export function Viewport({
           }}
           onAddMenu={openAddMenu}
         />
+        {supportMesh && supportPlan && onPickSupport ? (
+          <SupportView
+            mesh={supportMesh}
+            supports={supportPlan.supports}
+            pickedIds={pickedSupportIds ?? []}
+            onPick={onPickSupport}
+            onHit={() => {
+              hitModel.current = true;
+            }}
+          />
+        ) : null}
         {models.map((model) => (
           <ModelView
             key={model.id}
