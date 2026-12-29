@@ -291,7 +291,11 @@ function onLattice(
 ): boolean {
   const worldX = ((px + 0.5) / width) * bed.x - bed.x / 2;
   const worldY = bed.y / 2 - ((py + 0.5) / height) * bed.y;
-  return onStrut(worldX, spacingMm, strutMm) || onStrut(worldY, spacingMm, strutMm) || onStrut(zMm, spacingMm, strutMm);
+  const onX = onStrut(worldX, spacingMm, strutMm);
+  const onY = onStrut(worldY, spacingMm, strutMm);
+  const onZ = onStrut(zMm, spacingMm, strutMm);
+  // A Z lattice plane carries the horizontal beams. Other layers keep only the vertical columns.
+  return onZ ? onX || onY : onX && onY;
 }
 
 function onStrut(value: number, spacingMm: number, strutMm: number): boolean {

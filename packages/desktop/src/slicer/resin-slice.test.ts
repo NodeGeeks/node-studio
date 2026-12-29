@@ -267,6 +267,7 @@ describe('MSLA resin slice', () => {
     assert.ok(hollowMid.filledPixels > 0);
     assert.ok(drainSlice.layers[0]!.filledPixels < hollowSlice.layers[0]!.filledPixels);
     assert.ok(latticeMid.filledPixels > hollowMid.filledPixels);
+    assert.ok(latticeMid.filledPixels < solidMid.filledPixels);
     assert.match(hollowSlice.note, /Hollow shell 2 mm/);
     assert.match(hollowSlice.note, /XY pixel/);
     assert.match(hollowSlice.note, /not a nozzle/);
@@ -329,6 +330,7 @@ describe('MSLA resin slice', () => {
     assert.ok(filled(hollowLayer) < filled(solidLayer));
     assert.ok(filled(drainLayer) < filled(hollowBottom));
     assert.ok(filled(latticeLayer) > filled(hollowLayer));
+    assert.ok(filled(latticeLayer) < filled(solidLayer));
     assert.ok(Number(hollowRead.config['usedMaterial']) < Number(solidRead.config['usedMaterial']));
   });
 
