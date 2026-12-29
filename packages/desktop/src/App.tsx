@@ -61,6 +61,16 @@ import {
   type FilamentSupportSettings,
 } from './slicer/filament-supports';
 import { resinSliceArchive, resinSliceToText, resinTimeNote, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
+import {
+  addManualSupportBridge,
+  defaultResinSupportSettings,
+  generateResinSupports,
+  resinSupportMesh,
+  resinSupportNote,
+  settingsForStyle,
+  type ResinSupportPlan,
+  type ResinSupportSettings,
+} from './slicer/resin-supports';
 import { type SlicePlan } from './slicer/slice-plan';
 import { loadAccountProject, projectStorageNote, saveAccountProject } from './sync/project-sync';
 
@@ -158,6 +168,11 @@ export function App() {
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compiling, setCompiling] = useState(true);
   const [compileKey, setCompileKey] = useState<string | null>(null);
+  const [supportSettings, setSupportSettings] = useState<ResinSupportSettings>(defaultResinSupportSettings);
+  const [supportPlan, setSupportPlan] = useState<ResinSupportPlan | null>(null);
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [pickA, setPickA] = useState('');
+  const [pickB, setPickB] = useState('');
 
   const profile = activeProfile(library);
   const api = desktopApi();
@@ -386,6 +401,9 @@ export function App() {
 
   useEffect(() => {
     setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
+    setSupportPlan(null);
+    setPickA('');
+    setPickB('');
   }, [profile.id, meshToken]);
 
   useEffect(() => {
@@ -600,6 +618,7 @@ export function App() {
         profile,
         bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
         jobName: fileStem(label),
+        supports: supportPlan,
       });
       const result = await api.exportSlice({
         bytes: file.bytes,
@@ -632,6 +651,57 @@ export function App() {
     return [note, shrinkageSliceNote(profile.materialShrinkagePercent)].filter((item) => item.length > 0).join(' ');
   }
 
+  const supportPreview = useMemo(() => (supportPlan ? resinSupportMesh(supportPlan) : null), [supportPlan]);
+
+  function rebuildSupports(settings: ResinSupportSettings, keepManual: ResinSupportPlan | null): void {
+    if (!printMesh || profile.kinematics !== 'MSLA') return;
+    const next = generateResinSupports({ mesh: printMesh, profile, settings });
+    const manual = keepManual?.bridges.filter((bridge) => bridge.manual) ?? [];
+    let plan = next;
+    for (const bridge of manual) {
+      if (plan.supports.some((support) => support.id === bridge.aId) && plan.supports.some((support) => support.id === bridge.bId)) {
+        plan = addManualSupportBridge(plan, bridge.aId, bridge.bId);
+      }
+    }
+    setSupportPlan(plan);
+    setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
+  }
+
+  async function onGenerateSupports(): Promise<void> {
+    if (!printMesh || profile.kinematics !== 'MSLA') return;
+    setSupportBusy(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    try {
+      rebuildSupports(supportSettings, supportPlan);
+      setPickA('');
+      setPickB('');
+    } finally {
+      setSupportBusy(false);
+    }
+  }
+
+  function onSupportSettings(next: ResinSupportSettings): void {
+    const settings = next.style !== supportSettings.style ? settingsForStyle(next.style, next.bridges) : next;
+    setSupportSettings(settings);
+    if (supportPlan) rebuildSupports(settings, supportPlan);
+  }
+
+  function onPickSupport(id: string): void {
+    if (!pickA || (pickA && pickB)) {
+      setPickA(id);
+      setPickB('');
+      return;
+    }
+    if (id === pickA) return;
+    setPickB(id);
+  }
+
+  function onManualSupport(): void {
+    if (!supportPlan || !pickA || !pickB) return;
+    setSupportPlan(addManualSupportBridge(supportPlan, pickA, pickB));
+    setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
+  }
+
   async function onSlice(): Promise<void> {
     if (!printMesh) return;
     if (isCamKinematics(profile.kinematics)) {
@@ -653,9 +723,13 @@ export function App() {
         mesh: printMesh,
         profile,
         bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
+        supports: supportPlan,
       });
       setSlice({
-        plan: { ...resin.plan, note: withShrinkageNote(resin.plan.note) },
+        plan: {
+          ...resin.plan,
+          note: withShrinkageNote([resin.plan.note, resinSupportNote(supportPlan)].join(' ')),
+        },
         gcode: resinSliceToText(resin),
         busy: false,
         error: null,
@@ -750,6 +824,7 @@ export function App() {
           profile,
           bed: { x: profile.buildVolumeMm.x, y: profile.buildVolumeMm.y },
           jobName: fileStem(label),
+          supports: supportPlan,
         });
         filename = `${fileStem(label)}.${file.extension}`;
         gcode = '';
@@ -1176,6 +1251,23 @@ export function App() {
           onFilamentSupports={(next) =>
             setFilamentSupports(clampFilamentSupports(next, profile.nozzleDiameterMm))
           }
+          resinSupports={
+            profile.kinematics === 'MSLA'
+              ? {
+                  settings: supportSettings,
+                  plan: supportPlan,
+                  pickA,
+                  pickB,
+                  busy: supportBusy,
+                  canGenerate: Boolean(printMesh) && !compiling,
+                  onSettings: onSupportSettings,
+                  onGenerate: () => void onGenerateSupports(),
+                  onPickA: setPickA,
+                  onPickB: setPickB,
+                  onManual: onManualSupport,
+                }
+              : undefined
+          }
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-[1.15]">
@@ -1220,6 +1312,10 @@ export function App() {
               motionNote={!simple && slice.plan ? timeNote(profile, slice.plan) : ''}
               resinLayers={slice.resinLayers}
               previewMesh={printMesh}
+              supportMesh={profile.kinematics === 'MSLA' ? supportPreview : null}
+              supportPlan={profile.kinematics === 'MSLA' ? supportPlan : null}
+              pickedSupportIds={[pickA, pickB].filter((id) => id.length > 0)}
+              onPickSupport={profile.kinematics === 'MSLA' ? onPickSupport : undefined}
             />
             <input
               ref={fileInput}

@@ -26,6 +26,8 @@ import {
   type ProfileLibrary,
 } from '../profiles';
 import { PrinterMonitor } from './PrinterMonitor';
+import { ResinSupportPanel } from './ResinSupportPanel';
+import type { ResinSupportPlan, ResinSupportSettings } from '../slicer/resin-supports';
 
 function Field({
   label,
@@ -223,6 +225,7 @@ export function PrinterPanel({
   customMachine = false,
   filamentSupports,
   onFilamentSupports,
+  resinSupports,
 }: {
   library: ProfileLibrary;
   onLibrary: (library: ProfileLibrary) => void;
@@ -250,6 +253,19 @@ export function PrinterPanel({
   customMachine?: boolean;
   filamentSupports: FilamentSupportSettings;
   onFilamentSupports: (settings: FilamentSupportSettings) => void;
+  resinSupports?: {
+    settings: ResinSupportSettings;
+    plan: ResinSupportPlan | null;
+    pickA: string;
+    pickB: string;
+    busy: boolean;
+    canGenerate: boolean;
+    onSettings: (settings: ResinSupportSettings) => void;
+    onGenerate: () => void;
+    onPickA: (id: string) => void;
+    onPickB: (id: string) => void;
+    onManual: () => void;
+  };
 }) {
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
@@ -300,6 +316,7 @@ export function PrinterPanel({
           </p>
         </div>
         {sliceButton}
+        {resin && resinSupports ? <ResinSupportPanel {...resinSupports} /> : null}
         {sliceNote ? (
           <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-slicer-hint>
             {sliceNote}
@@ -307,7 +324,7 @@ export function PrinterPanel({
         ) : (
           <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
             {resin
-              ? 'Slice the model, then export the resin file. Supports are not in this window yet.'
+              ? 'Generate supports for overhangs and islands, then slice and export the resin file.'
               : mill
                 ? 'Generate a path, then export G-code and run that file in your mill sender.'
                 : laser
@@ -512,6 +529,7 @@ export function PrinterPanel({
         </p>
       </div>
       {sliceButton}
+      {resin && resinSupports ? <ResinSupportPanel {...resinSupports} /> : null}
       {sliceNote ? (
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-slicer-hint>
           {sliceNote}
@@ -960,7 +978,7 @@ export function PrinterPanel({
       {sliceNote ? null : (
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           {resin
-            ? 'Slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
+            ? 'Generate resin supports, then slice the mesh into resin images. Export SL1 writes a Prusa SL1 file. The FDM slicer is not called. PrusaLink can receive that archive. ChiTu SDCP does not.'
             : mill
               ? 'Generate a 2.5D mill path from the model on the bed. Export G-code writes a GRBL file on this computer. NodeStudio does not send mill jobs over the network.'
               : laser

@@ -61,6 +61,8 @@ describe('maker jobs', () => {
     assert.match(plainSliceNote('filament', 60), /Export G-code/);
     assert.doesNotMatch(plainSliceNote('filament', 60), /PATH|CLI/);
     assert.match(plainSliceNote('resin', 400), /Export SL1/);
+    assert.match(plainSliceNote('resin', 400), /supports/);
+    assert.doesNotMatch(plainSliceNote('resin', 400), /not in this window/);
     assert.doesNotMatch(plainSliceNote('resin', 400), /Moonraker|SL1S/);
     assert.doesNotMatch(plainSliceNote('mill', 6), /GRBL/);
     assert.doesNotMatch(plainSliceNote('laser', 1), /GRBL|NodeStudio does not send/);
