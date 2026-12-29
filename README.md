@@ -17,12 +17,12 @@ Download NodeStudio, open the window, pick Print, Mill, or Laser, then pick the 
 
 Desktop installers are on the [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest):
 
-- Windows: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Mac Apple silicon: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Mac Intel: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Linux: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Windows: [Installer for 64-bit Windows](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Mac Apple silicon: [Disk image for M-series Macs](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Mac Intel: [Disk image for Intel Macs](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Linux: [AppImage for 64-bit Linux](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
 
-`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release. Future tags also upload the update files electron-updater needs (`latest.yml`, `latest-linux.yml`, `latest-mac.yml`, and the Mac zip). The v0.1.0 assets stay as they are.
+`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release. Those tags also upload the update files electron-updater needs (`latest.yml`, `latest-linux.yml`, `latest-mac.yml`, and the Mac zip). Earlier release assets stay as they are.
 
 Looking for a new version is optional and starts off. After a job is chosen, **Updates** holds that setting and **Check for updates**. NodeStudio asks before it downloads or installs. Windows and Mac builds are unsigned, so those computers may ask you to confirm.
 
