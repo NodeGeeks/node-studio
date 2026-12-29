@@ -13,6 +13,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printerProfileSchema } from '@nodestudio/shared';
+import { parseFilamentSupports } from '../src/slicer/filament-supports';
 import { configFromEnv, mergePublicConfig, resolveDesktopConfig } from '../src/auth/config';
 import { openSession, sealSession, type TokenCipher } from '../src/auth/token-vault';
 import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
@@ -307,7 +308,8 @@ function registerIpc(): void {
     }
     const profile = printerProfileSchema.safeParse(rawProfile);
     if (!profile.success) throw new Error(profile.error.issues[0]?.message ?? 'Printer profile is invalid.');
-    return sliceWithSidecar(bytes, profile.data);
+    const rawSupports = 'supports' in payload ? payload.supports : undefined;
+    return sliceWithSidecar(bytes, profile.data, parseFilamentSupports(rawSupports, profile.data.nozzleDiameterMm));
   });
 
   ipcMain.handle(ipcChannels.readMachine, async () => {

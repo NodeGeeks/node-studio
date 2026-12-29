@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { isMakerJob, jobFromKinematics, type MakerJob } from './job.js';
 import { activeProfile, parseLibrary, seedLibrary, type ProfileLibrary } from './profiles.js';
 import { defaultPort, isPrinterProtocol, type PrinterProtocol } from './printer/types.js';
+import {
+  defaultFilamentSupports,
+  parseFilamentSupports,
+  type FilamentSupportSettings,
+} from './slicer/filament-supports.js';
 
 export interface PrinterLink {
   protocol: PrinterProtocol;
@@ -22,6 +27,7 @@ export interface MachineState {
   advanced: boolean;
   graphOpen: boolean;
   customMachine: boolean;
+  filamentSupports: FilamentSupportSettings;
 }
 
 const linkSchema = z
@@ -62,6 +68,7 @@ export function seedMachineState(): MachineState {
     advanced: false,
     graphOpen: false,
     customMachine: false,
+    filamentSupports: defaultFilamentSupports(0.4),
   };
 }
 
@@ -103,6 +110,10 @@ export function parseMachineState(raw: unknown): MachineState {
     advanced: savedFlag(record['advanced'], false),
     graphOpen: savedFlag(record['graphOpen'], false),
     customMachine: savedFlag(record['customMachine'], false),
+    filamentSupports: parseFilamentSupports(
+      record['filamentSupports'],
+      library.profiles.find((profile) => profile.kinematics === 'FDM')?.nozzleDiameterMm ?? 0.4,
+    ),
   };
 }
 
@@ -123,5 +134,6 @@ export function serializeMachineState(state: MachineState): string {
     advanced: state.advanced,
     graphOpen: state.graphOpen,
     customMachine: state.customMachine,
+    filamentSupports: state.filamentSupports,
   });
 }

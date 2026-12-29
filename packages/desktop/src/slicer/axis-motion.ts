@@ -58,16 +58,17 @@ export function estimatePlanSeconds(plan: SlicePlan, feeds: AxisFeeds): number {
   for (const layer of plan.layers) {
     seconds += Math.abs(layer.zMm - previousZ) / Math.max(feeds.zFeedMmS, 0.1);
     previousZ = layer.zMm;
-    const loop = layer.loops[0];
-    if (!loop) continue;
-    for (let index = 1; index < loop.length; index += 1) {
-      const previous = loop[index - 1];
-      const point = loop[index];
-      if (!previous || !point) continue;
-      const dx = point.x - previous.x;
-      const dy = point.y - previous.y;
-      const length = Math.hypot(dx, dy);
-      seconds += length / Math.max(segmentFeedMmS(dx, dy, feeds), 0.1);
+    const paths = [...layer.loops, ...(layer.supportLoops ?? [])];
+    for (const loop of paths) {
+      for (let index = 1; index < loop.length; index += 1) {
+        const previous = loop[index - 1];
+        const point = loop[index];
+        if (!previous || !point) continue;
+        const dx = point.x - previous.x;
+        const dy = point.y - previous.y;
+        const length = Math.hypot(dx, dy);
+        seconds += length / Math.max(segmentFeedMmS(dx, dy, feeds), 0.1);
+      }
     }
   }
   return seconds;

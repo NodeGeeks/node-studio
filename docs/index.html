@@ -145,9 +145,12 @@
               A chosen filament model loads that printer's published bed and
               nozzle. A Bambu Lab P1S is 256 × 256 × 256 mm with a 0.4 mm
               nozzle. Wall warnings use 2 × nozzle diameter. Print settings
-              are speed, hotend temperature, and bed temperature. Slice uses
-              OrcaSlicer or PrusaSlicer when one of those is on PATH.
-              Otherwise the bed shows a local slice plan.
+              are speed, hotend temperature, and bed temperature. Filament
+              supports can be turned on, with Grid, Snug, or Tree, spacing,
+              overhang, and thickness from the nozzle. Slice uses OrcaSlicer
+              or PrusaSlicer when one of those is on PATH. Otherwise the bed
+              shows a local slice plan, including those filament supports.
+              The preview labels supports apart from the model toolpath.
             </p>
           </article>
           <article class="card">
@@ -207,8 +210,10 @@
           Slice compiles the current mesh. After a slice, a layer slider shows
           a filled picture of that layer. On FDM the picture sits next to the
           toolpath lines, and the slicer note estimates time from the axis
-          drives. On MSLA the picture is the resin mask. The caption names
-          burn-in, transition, or normal, and that layer’s exposure.
+          drives. Filament supports, when on, draw in cyan apart from the
+          lime model toolpath. On MSLA the picture is the resin mask. The
+          caption names burn-in, transition, or normal, and that layer’s
+          exposure. Resin supports are not in this window yet.
         </p>
         <div class="split">
           <figure>

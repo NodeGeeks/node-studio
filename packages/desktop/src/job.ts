@@ -114,5 +114,5 @@ export function plainSliceNote(job: MakerJob, layerCount: number): string {
   }
   if (job === 'mill') return 'Path is ready. Export G-code and run that file in your mill sender.';
   if (job === 'laser') return 'Path is ready. Export G-code and run that file on the laser.';
-  return `Sliced ${layerCount} layers. Export G-code writes the print file.`;
+  return `Sliced ${layerCount} layers. Export G-code writes the print file. Filament supports, when on, draw apart from the model.`;
 }
