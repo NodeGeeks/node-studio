@@ -465,30 +465,6 @@ function Toolpaths({
   );
 }
 
-function paintLoop(
-  context: CanvasRenderingContext2D,
-  loop: { x: number; y: number }[],
-  bed: { x: number; y: number },
-  width: number,
-  height: number,
-  color: string,
-  lineWidth = 1.4,
-): void {
-  if (loop.length < 2) return;
-  context.beginPath();
-  for (let index = 0; index < loop.length; index += 1) {
-    const point = loop[index];
-    if (!point) continue;
-    const px = ((point.x + bed.x / 2) / bed.x) * width;
-    const py = ((bed.y / 2 - point.y) / bed.y) * height;
-    if (index === 0) context.moveTo(px, py);
-    else context.lineTo(px, py);
-  }
-  context.strokeStyle = color;
-  context.lineWidth = lineWidth;
-  context.stroke();
-}
-
 function LayerPreview({
   mesh,
   zMm,
@@ -546,15 +522,87 @@ function LayerPreview({
     if (!context) return;
     const pixels = new Uint8ClampedArray(bitmap.rgba);
     context.putImageData(new ImageData(pixels, bitmap.width, bitmap.height), 0, 0);
-    if (kinematics === 'FDM' && layer) {
-      for (const loop of layer.loops) {
-        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, modelToolpathColor(theme));
+    if (kinematics === 'FDM' && layer && (layer.loops.length > 0 || (layer.supportLoops?.length ?? 0) > 0)) {
+      const pad = 2;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const loop of [...layer.loops, ...(layer.supportLoops ?? [])]) {
+        for (const point of loop) {
+          minX = Math.min(minX, point.x);
+          maxX = Math.max(maxX, point.x);
+          minY = Math.min(minY, point.y);
+          maxY = Math.max(maxY, point.y);
+        }
       }
-      for (const loop of layer.supportLoops ?? []) {
-        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, supportToolpathColor(theme), 2.8);
+      if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+        minX = mesh.bounds.min.x;
+        maxX = mesh.bounds.max.x;
+        minY = mesh.bounds.min.y;
+        maxY = mesh.bounds.max.y;
       }
+      minX -= pad;
+      maxX += pad;
+      minY -= pad;
+      maxY += pad;
+      const spanX = Math.max(maxX - minX, 1);
+      const spanY = Math.max(maxY - minY, 1);
+      const bedX = Math.max(volume.x, 1);
+      const bedY = Math.max(volume.y, 1);
+      const cropX = Math.max(0, Math.floor(((minX + bedX / 2) / bedX) * bitmap.width));
+      const cropY = Math.max(0, Math.floor(((bedY / 2 - maxY) / bedY) * bitmap.height));
+      const cropW = Math.max(8, Math.ceil((spanX / bedX) * bitmap.width));
+      const cropH = Math.max(8, Math.ceil((spanY / bedY) * bitmap.height));
+      const cropped = context.getImageData(
+        cropX,
+        cropY,
+        Math.min(cropW, bitmap.width - cropX),
+        Math.min(cropH, bitmap.height - cropY),
+      );
+      const outW = 180;
+      const outH = Math.max(8, Math.round((outW * spanY) / spanX));
+      canvas.width = outW;
+      canvas.height = outH;
+      context.fillStyle = windowBackground(theme);
+      context.fillRect(0, 0, outW, outH);
+      const scratch = document.createElement('canvas');
+      scratch.width = cropped.width;
+      scratch.height = cropped.height;
+      const scratchContext = scratch.getContext('2d');
+      if (scratchContext) {
+        scratchContext.putImageData(cropped, 0, 0);
+        context.imageSmoothingEnabled = false;
+        context.drawImage(scratch, 0, 0, outW, outH);
+      }
+      const paintCropped = (loop: { x: number; y: number }[], color: string, lineWidth: number) => {
+        if (loop.length < 2) return;
+        context.beginPath();
+        loop.forEach((point, index) => {
+          const px = ((point.x - minX) / spanX) * outW;
+          const py = ((maxY - point.y) / spanY) * outH;
+          if (index === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        });
+        context.strokeStyle = color;
+        context.lineWidth = lineWidth;
+        context.stroke();
+      };
+      for (const loop of layer.loops) paintCropped(loop, modelToolpathColor(theme), 1.25);
+      for (const loop of layer.supportLoops ?? []) paintCropped(loop, supportToolpathColor(theme), 1.8);
     }
-  }, [bitmap, kinematics, layer, theme, volume.x, volume.y]);
+  }, [
+    bitmap,
+    kinematics,
+    layer,
+    mesh.bounds.max.x,
+    mesh.bounds.max.y,
+    mesh.bounds.min.x,
+    mesh.bounds.min.y,
+    theme,
+    volume.x,
+    volume.y,
+  ]);
   return (
     <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/95 p-2" data-layer-preview>
       <p className="text-xs text-[var(--ns-text)]">Layer preview</p>
@@ -568,7 +616,7 @@ function LayerPreview({
         {image
           ? `Resin layer image, including supports when they were generated. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}. Hollow shells, drain holes, and the resin lattice show in this mask when those are on.`
           : kinematics === 'FDM'
-            ? 'Filled shape of this layer. Lime is the model. Cyan is filament support.'
+            ? 'Walls and infill of this layer. Lime is the model. Cyan is filament support.'
             : 'Filled shape of this layer on the bed.'}
       </p>
     </div>

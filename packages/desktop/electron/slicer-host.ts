@@ -108,6 +108,9 @@ export async function sliceWithSidecar(
       nozzleDiameterMm: profile.nozzleDiameterMm,
       buildVolumeMm: profile.buildVolumeMm,
       supports: parseFilamentSupports(supports, profile.nozzleDiameterMm),
+      infillDensityPercent: profile.infillDensityPercent,
+      infillPattern: profile.infillPattern,
+      infillCustomPattern: profile.infillCustomPattern,
     });
     const result = await run(command, args, dir);
     const output = picked.kind === 'prusa' ? gcodePath : await findGcode(dir);

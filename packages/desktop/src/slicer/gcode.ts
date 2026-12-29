@@ -1,5 +1,6 @@
 import type { PrinterProfile } from '@nodestudio/shared';
 import { axisFeeds, segmentFeedMmS, type AxisFeeds } from './axis-motion.js';
+import { infillNote } from './infill.js';
 import type { SlicePlan, SlicePoint } from './slice-plan.js';
 
 const filamentDiameterMm = 1.75;
@@ -33,6 +34,8 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
     lines.push(`M104 S${Math.round(profile.hotendTempC)} ; hotend`);
     lines.push(`M140 S${Math.round(profile.bedTempC)} ; bed`);
     lines.push(`; print speed mm/s: ${profile.printSpeedMmS}`);
+    const infill = infillNote(profile);
+    if (infill) lines.push(`; ${infill}`);
     lines.push(
       `; axis feeds mm/s: X ${feeds.xFeedMmS} ${profile.axes.x.motion}, Y ${feeds.yFeedMmS} ${profile.axes.y.motion}, Z ${feeds.zFeedMmS} ${profile.axes.z.motion}`,
     );
@@ -68,8 +71,10 @@ export function planToGcode(plan: SlicePlan, profile: PrinterProfile): string {
     lines.push(`G0 Z${layer.zMm.toFixed(3)} F${zFeed(feeds)}`);
     if (plan.kinematics === 'MSLA' || !feeds) continue;
     if (layer.loops.length > 0) {
-      lines.push(';TYPE:Perimeter');
-      for (const loop of layer.loops) extrudeLoop(loop, beadMm);
+      for (let loopIndex = 0; loopIndex < layer.loops.length; loopIndex += 1) {
+        lines.push(loopIndex === 0 ? ';TYPE:Perimeter' : ';TYPE:FILL');
+        extrudeLoop(layer.loops[loopIndex], beadMm);
+      }
     }
     if (layer.supportLoops && layer.supportLoops.length > 0) {
       lines.push(';TYPE:Support');

@@ -1,4 +1,4 @@
-import type { PrinterProfile } from '@nodestudio/shared';
+import { slicerInfillDensity, slicerInfillPattern, type PrinterProfile } from '@nodestudio/shared';
 import {
   clampFilamentSupports,
   defaultFilamentSupports,
@@ -87,6 +87,9 @@ export function slicerArguments(input: {
   nozzleDiameterMm: number;
   buildVolumeMm: { x: number; y: number; z: number };
   supports?: FilamentSupportSettings;
+  infillDensityPercent?: number;
+  infillPattern?: PrinterProfile['infillPattern'];
+  infillCustomPattern?: string;
 }): string[] {
   const layer = numberArg(input.layerHeightMm);
   const nozzle = numberArg(input.nozzleDiameterMm);
@@ -98,6 +101,11 @@ export function slicerArguments(input: {
     input.nozzleDiameterMm,
   );
   const supportArgs = supportArguments(input.kind, supports);
+  const density = slicerInfillDensity(input.infillDensityPercent ?? 15);
+  const pattern = slicerInfillPattern(input.kind, {
+    infillPattern: input.infillPattern ?? 'grid',
+    infillCustomPattern: input.infillCustomPattern ?? '',
+  });
   if (input.kind === 'orca') {
     return [
       '--slice',
@@ -114,6 +122,10 @@ export function slicerArguments(input: {
       numberArg(z),
       '--center',
       center,
+      '--sparse-infill-density',
+      density,
+      '--sparse-infill-pattern',
+      pattern,
       ...supportArgs,
       input.stlPath,
     ];
@@ -132,6 +144,10 @@ export function slicerArguments(input: {
     numberArg(z),
     '--center',
     center,
+    '--fill-density',
+    density,
+    '--fill-pattern',
+    pattern,
     ...supportArgs,
     '--output',
     input.gcodePath,

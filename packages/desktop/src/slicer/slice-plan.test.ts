@@ -133,6 +133,8 @@ describe('slicer sidecar', () => {
     assert.ok(args.includes('--export-gcode'));
     assert.ok(args.includes('--nozzle-diameter'));
     assert.ok(args.includes('--no-support-material'));
+    assert.ok(args.includes('--fill-density'));
+    assert.ok(args.includes('--fill-pattern'));
     assert.equal(args.at(-1), '/tmp/part.stl');
     const orca = slicerArguments({
       kind: 'orca',
@@ -144,6 +146,9 @@ describe('slicer sidecar', () => {
     });
     assert.deepEqual(orca.slice(0, 2), ['--slice', '0']);
     assert.ok(orca.includes('1500'));
+    assert.ok(orca.includes('--sparse-infill-density'));
+    assert.ok(orca.includes('--sparse-infill-pattern'));
+    assert.ok(orca.includes('--enable-support=0'));
     assert.equal(orca.includes('--output'), false);
   });
 });

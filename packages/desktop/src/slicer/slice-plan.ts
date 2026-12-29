@@ -1,5 +1,6 @@
 import type { Kinematics, PrinterProfile } from '@nodestudio/shared';
-import type { MeshBounds } from '../geometry/mesh.js';
+import type { CompiledMesh, MeshBounds } from '../geometry/mesh.js';
+import { infillLoops, infillNote } from './infill.js';
 
 export interface SlicePoint {
   x: number;
@@ -65,7 +66,8 @@ function planNote(profile: PrinterProfile, layerHeightMm: number, coarsened: boo
   if (profile.kinematics === 'MSLA') {
     return `MSLA layer plan at ${height}. Resin has no nozzle. Export SL1 writes the printer file, not this layer list.${coarsenedNote}`;
   }
-  return `Local slice plan at ${height} layers. ${slicerInstallHint}${coarsenedNote}`;
+  const infill = infillNote(profile);
+  return `Local slice plan at ${height} layers. ${infill} ${slicerInstallHint}${coarsenedNote}`.replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -77,6 +79,7 @@ export function planSlices(input: {
   profile: PrinterProfile;
   layerHeightMm?: number;
   maxLayers?: number;
+  mesh?: CompiledMesh;
 }): SlicePlan {
   const cap = input.maxLayers ?? defaultLayerCap;
   const height = input.bounds.max.z - input.bounds.min.z;
@@ -102,7 +105,19 @@ export function planSlices(input: {
   const layers: SliceLayer[] = [];
   for (let index = 0; index < count; index += 1) {
     const z = roundMm(Math.min(input.bounds.max.z, input.bounds.min.z + layerHeightMm * (index + 1)));
-    layers.push({ index, zMm: z, loops: [loop.map((point) => ({ ...point }))] });
+    const loops = [loop.map((point) => ({ ...point }))];
+    if (input.profile.kinematics === 'FDM') {
+      loops.push(
+        ...infillLoops({
+          bounds: input.bounds,
+          profile: input.profile,
+          layerIndex: index,
+          zMm: z,
+          mesh: input.mesh,
+        }),
+      );
+    }
+    layers.push({ index, zMm: z, loops });
   }
   return {
     source: 'plan',

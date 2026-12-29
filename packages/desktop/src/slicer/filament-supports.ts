@@ -1,5 +1,6 @@
 import type { PrinterProfile } from '@nodestudio/shared';
 import type { CompiledMesh } from '../geometry/mesh.js';
+import { infillLoops, infillNote } from './infill.js';
 import { sliceLayerHeightMm, type SliceLayer, type SlicePlan, type SlicePoint } from './slice-plan.js';
 
 export const filamentSupportStyles = ['grid', 'snug', 'tree'] as const;
@@ -488,10 +489,20 @@ export function planFilamentSlice(input: {
     fillOccupancy(grid, triangles, Math.max(input.mesh.bounds.min.z + 1e-3, z - layerHeightMm * 0.5));
     masks.push(grid);
     const loops = contourLoops(grid);
+    const walls = loops.length > 0 ? loops : [rectangle(input.mesh.bounds)].filter((loop) => loop.length > 0);
     layers.push({
       index,
       zMm: z,
-      loops: loops.length > 0 ? loops : [rectangle(input.mesh.bounds)].filter((loop) => loop.length > 0),
+      loops: [
+        ...walls,
+        ...infillLoops({
+          bounds: input.mesh.bounds,
+          profile,
+          layerIndex: index,
+          zMm: z,
+          mesh: input.mesh,
+        }),
+      ],
       supportLoops: [],
     });
   }
@@ -558,6 +569,8 @@ export function planFilamentSlice(input: {
     kinematics: 'FDM',
     layerHeightMm,
     layers,
-    note: `${supportNote(settings, layerHeightMm, profile.nozzleDiameterMm, supportLayers)}${coarsenedNote}`,
+    note: `${supportNote(settings, layerHeightMm, profile.nozzleDiameterMm, supportLayers)} ${infillNote(profile)}${coarsenedNote}`
+      .replace(/\s+/g, ' ')
+      .trim(),
   };
 }
