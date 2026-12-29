@@ -30,6 +30,8 @@ export interface MachineState {
   customMachine: boolean;
   theme: ThemeChoice;
   filamentSupports: FilamentSupportSettings;
+  /** Null until the current terms version is accepted. */
+  termsAcceptedVersion: string | null;
 }
 
 const linkSchema = z
@@ -72,7 +74,14 @@ export function seedMachineState(): MachineState {
     customMachine: false,
     theme: 'system',
     filamentSupports: defaultFilamentSupports(0.4),
+    termsAcceptedVersion: null,
   };
+}
+
+function parseTermsAcceptedVersion(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 32 ? trimmed : null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -118,6 +127,7 @@ export function parseMachineState(raw: unknown): MachineState {
       record['filamentSupports'],
       library.profiles.find((profile) => profile.kinematics === 'FDM')?.nozzleDiameterMm ?? 0.4,
     ),
+    termsAcceptedVersion: parseTermsAcceptedVersion(record['termsAcceptedVersion']),
   };
 }
 
@@ -140,5 +150,6 @@ export function serializeMachineState(state: MachineState): string {
     customMachine: state.customMachine,
     theme: state.theme,
     filamentSupports: state.filamentSupports,
+    termsAcceptedVersion: state.termsAcceptedVersion,
   });
 }

@@ -9,11 +9,13 @@ type Step = 'job' | 'print' | 'brand' | 'model';
 export function FirstRun({
   onComplete,
   onCancel,
+  onAbout,
   theme,
   onTheme,
 }: {
   onComplete: (choice: { job: MakerJob; machineId: string; customMachine: boolean }) => void;
   onCancel?: () => void;
+  onAbout: () => void;
   theme: ThemeChoice;
   onTheme: (choice: ThemeChoice) => void;
 }) {
@@ -35,7 +37,17 @@ export function FirstRun({
       <div className="w-full max-w-4xl">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold tracking-wide text-[var(--ns-brass)]">NodeStudio</p>
-          <ThemeControl choice={theme} onChoice={onTheme} />
+          <div className="flex items-center gap-3">
+            <ThemeControl choice={theme} onChoice={onTheme} />
+            <button
+              type="button"
+              data-about-open
+              className="rounded border border-[var(--ns-line)] px-2.5 py-1 text-sm text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
+              onClick={onAbout}
+            >
+              About
+            </button>
+          </div>
         </div>
         {step === 'job' ? (
           <>

@@ -41,6 +41,7 @@ export const ipcChannels = {
   themeSet: 'theme:set',
   themeNative: 'theme:native',
   themeSystemDark: 'theme:system-dark',
+  quitApp: 'app:quit',
 } as const;
 
 export interface SaveProjectResult {
@@ -181,6 +182,7 @@ export interface NodeStudioAPI {
   setThemeChoice: (choice: ThemeChoice) => Promise<void>;
   getSystemDark: () => Promise<boolean>;
   onNativeTheme: (handler: (systemDark: boolean) => void) => () => void;
+  quitApp: () => Promise<void>;
 }
 
 export type { ThemeChoice, UpdateSettings, UpdateStatus };

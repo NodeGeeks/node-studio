@@ -1,6 +1,6 @@
 # NodeStudio
 
-Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks Print, Mill, or Laser. Print then asks Filament or Resin. Then pick the brand and the model. The hobby path is download, open, pick the job, and finish one part.
+Desktop app for filament prints, resin prints, mill jobs, and laser jobs. First open asks you to agree to the [terms of use](TERMS.md). Then it asks Print, Mill, or Laser. Print then asks Filament or Resin. Then pick the brand and the model. The hobby path is download, open, agree to the terms, pick the job, and finish one part.
 
 This repository is the monorepo for that app and its AWS backend: shared contracts, CDK infrastructure, Bedrock design handlers, and the Electron desktop app (printer bed, node canvas, and Meshy).
 
@@ -13,7 +13,7 @@ packages/infra/     AWS CDK v2 app (TypeScript) → CloudFormation
 
 ## Hobby path
 
-Download NodeStudio, open the window, pick Print, Mill, or Laser, then pick the brand and the model, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
+Download NodeStudio, open the window, agree to the terms of use, pick Print, Mill, or Laser, then pick the brand and the model, then finish one job. The public tutorial is `docs/tutorial.html`. That path does not use a clone, npm, or a terminal.
 
 Desktop installers are on the [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest):
 
@@ -27,6 +27,14 @@ Desktop installers are on the [latest NodeStudio release](https://github.com/Nod
 Looking for a new version is optional and starts off. After a job is chosen, **Updates** holds that setting and **Check for updates**. NodeStudio asks before it downloads or installs. Windows and Mac builds are unsigned, so those computers may ask you to confirm.
 
 **Theme** sits on the first-run screen and in the job window header. Choose Light, Dark, or System default. The choice is saved with the rest of the window. Light, Dark, and System default all paint the first-run screen, the job window, the 3D bed, and the layer preview. System default follows this computer, including when the operating system theme changes.
+
+## Terms of use
+
+The first launch shows the terms of use before the job picker. **Agree** stays off until the checkbox is checked. **Decline** closes the app. Acceptance and the terms version are saved with the rest of the window. If there is no acceptance, or the terms version changed, NodeStudio asks again. **About** shows the same terms, the Grok disclaimer, and the accepted terms version.
+
+Read the full terms in [TERMS.md](TERMS.md) and on the [terms page](docs/terms.html). NodeStudio is provided as-is, with no warranty. You are responsible for following local, state, and federal law, and for safe use of filament printers, resin printers, CNC mills, and lasers, including materials, ventilation, and machine setup. Filament and resin stay separate. Resin has no nozzle. Meshy suggestions are not professional advice.
+
+Most of NodeStudio was developed with Grok. Grok helped write and revise the application. NodeGeeks, Aaron Russell, and other contributors remain responsible for what they publish. Grok output can be wrong. The as-is terms and the safety duties still apply.
 
 ## Advanced note
 

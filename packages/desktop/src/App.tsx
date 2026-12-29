@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './auth/use-auth';
 import { AuthStatus } from './components/AuthStatus';
+import { AboutView } from './components/AboutView';
 import { FirstRun } from './components/FirstRun';
 import { Meshy } from './components/Meshy';
+import { TermsAcceptance } from './components/TermsAcceptance';
 import { NodeCanvas } from './components/NodeCanvas';
 import { PrinterPanel } from './components/PrinterPanel';
 import { ThemeControl } from './components/ThemeControl';
@@ -18,6 +20,7 @@ import { bedNotices, featureNotices } from './geometry/process-rules';
 import { jobFromKinematics, libraryForJob, meshyHint, plainSliceNote, type MakerJob } from './job';
 import { parseMachineState, seedMachineState, serializeMachineState, type PrinterLink } from './machine-state';
 import type { NodeStudioAPI } from './node-studio-api';
+import { TERMS_VERSION, termsAreCurrent } from './terms';
 import type { ThemeChoice } from './theme';
 import { applyResolvedTheme, systemPrefersDark } from './theme-dom';
 import type { UpdateStatus } from './updates';
@@ -137,6 +140,8 @@ export function App() {
   const [customMachine, setCustomMachine] = useState(seeded.customMachine);
   const [theme, setTheme] = useState<ThemeChoice>(seeded.theme);
   const [filamentSupports, setFilamentSupports] = useState<FilamentSupportSettings>(seeded.filamentSupports);
+  const [termsAcceptedVersion, setTermsAcceptedVersion] = useState<string | null>(seeded.termsAcceptedVersion);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [changingJob, setChangingJob] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
@@ -295,6 +300,7 @@ export function App() {
           setCustomMachine(parsed.customMachine);
           setTheme(parsed.theme);
           setFilamentSupports(parsed.filamentSupports);
+          setTermsAcceptedVersion(parsed.termsAcceptedVersion);
         }
       } catch {
         // The seed library stays on screen when the saved file cannot be read.
@@ -320,6 +326,7 @@ export function App() {
         customMachine,
         theme,
         filamentSupports,
+        termsAcceptedVersion,
       });
       if (api?.writeMachine) {
         void api.writeMachine(contents).catch((error: unknown) => {
@@ -330,7 +337,7 @@ export function App() {
       }
     }, 250);
     return () => window.clearTimeout(handle);
-  }, [api, library, link, job, advanced, graphOpen, customMachine, theme, filamentSupports, machineReady]);
+  }, [api, library, link, job, advanced, graphOpen, customMachine, theme, filamentSupports, termsAcceptedVersion, machineReady]);
 
   useEffect(() => {
     const apply = (systemDark = systemPrefersDark()) => {
@@ -410,6 +417,45 @@ export function App() {
     if (profile.kinematics !== 'FDM') return;
     setFilamentSupports((current) => clampFilamentSupports(current, profile.nozzleDiameterMm));
   }, [profile.kinematics, profile.nozzleDiameterMm]);
+
+  function currentMachineState(nextTerms = termsAcceptedVersion) {
+    return {
+      version: 1 as const,
+      library,
+      link,
+      job,
+      advanced,
+      graphOpen,
+      customMachine,
+      theme,
+      filamentSupports,
+      termsAcceptedVersion: nextTerms,
+    };
+  }
+
+  function persistMachineState(nextTerms = termsAcceptedVersion): void {
+    const contents = serializeMachineState(currentMachineState(nextTerms));
+    if (api?.writeMachine) {
+      void api.writeMachine(contents).catch((error: unknown) => {
+        setFileError(error instanceof Error ? error.message : String(error));
+      });
+    } else {
+      window.localStorage.setItem(machineStorageKey, contents);
+    }
+  }
+
+  function agreeToTerms(): void {
+    setTermsAcceptedVersion(TERMS_VERSION);
+    persistMachineState(TERMS_VERSION);
+  }
+
+  function declineTerms(): void {
+    if (api?.quitApp) {
+      void api.quitApp();
+      return;
+    }
+    window.close();
+  }
 
   function applyJob(next: { job: MakerJob; machineId: string; customMachine: boolean }): void {
     setLibrary((current) => libraryForJob(current, next.job, next.machineId));
@@ -944,11 +990,29 @@ export function App() {
     );
   }
 
+  if (!termsAreCurrent(termsAcceptedVersion)) {
+    return (
+      <TermsAcceptance theme={theme} onTheme={setTheme} onAgree={agreeToTerms} onDecline={declineTerms} />
+    );
+  }
+
+  if (aboutOpen) {
+    return (
+      <AboutView
+        acceptedVersion={termsAcceptedVersion}
+        theme={theme}
+        onTheme={setTheme}
+        onClose={() => setAboutOpen(false)}
+      />
+    );
+  }
+
   if (job === null || changingJob) {
     return (
       <FirstRun
         onComplete={applyJob}
         onCancel={changingJob ? () => setChangingJob(false) : undefined}
+        onAbout={() => setAboutOpen(true)}
         theme={theme}
         onTheme={setTheme}
       />
@@ -1003,6 +1067,7 @@ export function App() {
             />
           ) : null}
           <ThemeControl choice={theme} onChoice={setTheme} />
+          <ToolbarButton onClick={() => setAboutOpen(true)}>About</ToolbarButton>
           <ToolbarButton onClick={() => setChangingJob(true)}>Change job</ToolbarButton>
           <div className="relative">
             <ToolbarButton onClick={() => setUpdatesOpen((current) => !current)}>Updates</ToolbarButton>

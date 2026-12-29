@@ -106,6 +106,7 @@ const api: NodeStudioAPI = {
       ipcRenderer.removeListener(ipcChannels.themeNative, listener);
     };
   },
+  quitApp: () => ipcRenderer.invoke(ipcChannels.quitApp),
 };
 
 contextBridge.exposeInMainWorld('nodeStudioAPI', api);
