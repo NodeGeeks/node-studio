@@ -17,12 +17,12 @@ Download NodeStudio, open the window, pick Print, Mill, or Laser, then pick the 
 
 Desktop installers are on the [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest):
 
-- Windows: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Mac Apple silicon: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Mac Intel: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
-- Linux: [latest NodeStudio release](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Windows: [Installer for 64-bit Windows](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Mac Apple silicon: [Disk image for M-series Macs](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Mac Intel: [Disk image for Intel Macs](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
+- Linux: [AppImage for 64-bit Linux](https://github.com/NodeGeeks/node-studio/releases/tag/latest)
 
-`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release. Future tags also upload the update files electron-updater needs (`latest.yml`, `latest-linux.yml`, `latest-mac.yml`, and the Mac zip). The v0.1.0 assets stay as they are.
+`npm run dist:linux`, `npm run dist:win`, and `npm run dist:mac` rebuild those files. Tagging `v*` runs `.github/workflows/desktop-release.yml` and uploads the installers to the matching GitHub Release. Those tags also upload the update files electron-updater needs (`latest.yml`, `latest-linux.yml`, `latest-mac.yml`, and the Mac zip). Earlier release assets stay as they are.
 
 Looking for a new version is optional and starts off. After a job is chosen, **Updates** holds that setting and **Check for updates**. NodeStudio asks before it downloads or installs. Windows and Mac builds are unsigned, so those computers may ask you to confirm.
 
@@ -106,7 +106,7 @@ Saved profiles live in the Electron user-data file `machine-state.json`. First o
 
 Photon resin printers on the older undocumented TCP port, Anycubic cloud tokens, Bambu cloud, and hosted Prusa Connect are not connected.
 
-The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Duplicate**, **Rotate 90°**, or **Delete**. Drag a selected model to move it. The selection bar also duplicates, rotates about Z, and sets a uniform scale. The move, the copy, the rotation, and the scale stay inside the active build volume on both the FDM bed and the MSLA vat.
+The 3D view is a print bed whose grid and volume cage match the active `buildVolumeMm`. Models draw as solid parts. The sample plate shows a solid top, a round hole, and a boss. Click a model to select it; the selection is a bright outline. Right-click that model and choose **Duplicate**, **Rotate 90°**, or **Delete**. Drag a selected model to move it. The selection bar also duplicates, rotates about Z, and sets a uniform scale. The move, the copy, the rotation, and the scale stay inside the active build volume on both the FDM bed and the MSLA vat.
 
 Right-click an empty part of the bed to add a model. The menu lists the sphere, stepped pyramid, D&D character, and 3DBenchy, plus **Choose a file…** for any STL. Those four samples are real STL files in `packages/desktop/samples/` (`sphere.stl`, `pyramid.stl`, `character.stl`, `benchy.stl`). They are not downloaded and they are not uploaded anywhere. `benchy.stl` is the official classic 3DBenchy, unchanged, 225,706 triangles. It is CC0 1.0 from [3dbenchy.com](https://www.3dbenchy.com/license/). Optional credit: `#3DBenchy by Daniel Norée and Paulo Kiefe – 3dbenchy.com`.
 

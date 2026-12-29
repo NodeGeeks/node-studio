@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { antiAliasingLabel, resinLayerRoleLabel, type BuildVolumeMm, type Kinematics, type PrinterProfile } from '@nodestudio/shared';
 import { heatmapLegend, meshHeatColors, type HeatmapMode } from '../geometry/heatmaps';
 import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh';
+import { cadOffsetToThree, cadPositionsToThree, cadToThree, threeBedDeltaToCad } from '../geometry/view-space';
 import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
 import { rasterizeLayer } from '../slicer/layer-image';
@@ -24,27 +25,16 @@ export interface ViewportModel {
   selected: boolean;
 }
 
-function toThreePositions(positions: Float32Array): Float32Array {
-  const out = new Float32Array(positions.length);
-  for (let index = 0; index < positions.length; index += 3) {
-    const x = positions[index] ?? 0;
-    const y = positions[index + 1] ?? 0;
-    const z = positions[index + 2] ?? 0;
-    out[index] = x;
-    out[index + 1] = z;
-    out[index + 2] = y;
-  }
-  return out;
-}
-
 function selectionSegments(bounds: MeshBounds): Float32Array {
   const pad = 0.8;
-  const x0 = bounds.min.x - pad;
-  const x1 = bounds.max.x + pad;
-  const y0 = bounds.min.z - pad;
-  const y1 = bounds.max.z + pad;
-  const z0 = bounds.min.y - pad;
-  const z1 = bounds.max.y + pad;
+  const min = cadToThree(bounds.min.x - pad, bounds.min.y - pad, bounds.min.z - pad);
+  const max = cadToThree(bounds.max.x + pad, bounds.max.y + pad, bounds.max.z + pad);
+  const x0 = Math.min(min[0], max[0]);
+  const x1 = Math.max(min[0], max[0]);
+  const y0 = Math.min(min[1], max[1]);
+  const y1 = Math.max(min[1], max[1]);
+  const z0 = Math.min(min[2], max[2]);
+  const z1 = Math.max(min[2], max[2]);
   const corners = [
     [x0, y0, z0],
     [x1, y0, z0],
@@ -132,7 +122,7 @@ function ModelView({
 
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(toThreePositions(model.mesh.positions), 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(cadPositionsToThree(model.mesh.positions), 3));
     geo.setIndex(new THREE.BufferAttribute(model.mesh.indices, 1));
     geo.computeVertexNormals();
     return geo;
@@ -205,9 +195,10 @@ function ModelView({
       raycaster.setFromCamera(ndc, cameraRef.current);
       const hit = bedPointFromRay(raycaster.ray);
       if (!hit) return;
+      const delta = threeBedDeltaToCad(hit.x - origin.x, hit.z - origin.z);
       onMove(model.id, {
-        x: start.x + (hit.x - origin.x),
-        y: start.y + (hit.z - origin.z),
+        x: start.x + delta.x,
+        y: start.y + delta.y,
       });
     };
     const end = () => {
@@ -222,7 +213,7 @@ function ModelView({
   };
 
   return (
-    <group position={[model.offsetMm.x, 0, model.offsetMm.y]}>
+    <group position={cadOffsetToThree(model.offsetMm)}>
       <mesh
         geometry={geometry}
         onPointerDown={onPointerDown}
@@ -306,7 +297,7 @@ function CameraFrame({ volume }: { volume: BuildVolumeMm }) {
   useEffect(() => {
     const span = Math.max(volume.x, volume.y);
     const targetY = Math.min(volume.z * 0.12, 24);
-    camera.position.set(span * 0.2, volume.z * 0.48 + span * 0.38, span * 0.95);
+    camera.position.set(span * 0.2, volume.z * 0.48 + span * 0.38, -span * 0.95);
     camera.lookAt(0, targetY, 0);
     if (isOrbit(controls)) {
       controls.target.set(0, targetY, 0);
@@ -326,7 +317,9 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
           const start = loop[index - 1];
           const end = loop[index];
           if (!start || !end) continue;
-          points.push(start.x, layer.zMm, start.y, end.x, layer.zMm, end.y);
+          const from = cadToThree(start.x, start.y, layer.zMm);
+          const to = cadToThree(end.x, end.y, layer.zMm);
+          points.push(from[0], from[1], from[2], to[0], to[1], to[2]);
         }
       }
     }
@@ -346,7 +339,7 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
       if (layer.index > through) continue;
       for (const loop of layer.loops) {
         if (loop.length < 2) continue;
-        lines.push(loop.map((point) => [point.x, layer.zMm, point.y]));
+        lines.push(loop.map((point) => cadToThree(point.x, point.y, layer.zMm)));
       }
     }
     return lines;
@@ -552,7 +545,7 @@ export function Viewport({
       onContextMenu={(event) => event.preventDefault()}
     >
       <Canvas
-        camera={{ position: [160, 150, 180], fov: 40, near: 0.1, far: 8000 }}
+        camera={{ position: [160, 150, -180], fov: 40, near: 0.1, far: 8000 }}
         gl={{ antialias: true }}
         onPointerMissed={(event) => {
           if (hitModel.current) return;
