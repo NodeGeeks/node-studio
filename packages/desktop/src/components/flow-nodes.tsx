@@ -45,10 +45,10 @@ function NumberControl({
   const sliderMax = Math.max(max, value);
   return (
     <label className="nodrag nopan block">
-      <span className="mb-0.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-[#b3a89a]">
+      <span className="mb-0.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-[var(--ns-muted)]">
         <span>{label}</span>
         <input
-          className="nodrag nopan w-16 rounded border border-[#3a342c] bg-[#14120f] px-1 py-0.5 text-right text-[11px] text-[#f4efe6]"
+          className="nodrag nopan w-16 rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-1 py-0.5 text-right text-[11px] text-[var(--ns-text)]"
           type="number"
           min={min}
           max={sliderMax}
@@ -89,7 +89,7 @@ function NodeFrame({
   const commit = useCommit();
   return (
     <div
-      className={`w-60 rounded-md border bg-[#1c1915] text-xs text-[#f4efe6] shadow-lg ${selected ? 'ring-1 ring-[#c4a36a]' : ''}`}
+      className={`w-60 rounded-md border bg-[var(--ns-panel)] text-xs text-[var(--ns-text)] shadow-lg ${selected ? 'ring-1 ring-[var(--ns-brass)]' : ''}`}
       style={{ borderColor: accent }}
       data-node-type={nodeTypeLabel(node)}
     >
@@ -100,7 +100,7 @@ function NodeFrame({
       </div>
       <div className="flex flex-col gap-1.5 p-2">
         <input
-          className="nodrag nopan w-full rounded border border-[#3a342c] bg-[#14120f] px-1.5 py-1 text-[#f4efe6]"
+          className="nodrag nopan w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-1.5 py-1 text-[var(--ns-text)]"
           aria-label="Node name"
           value={node.name ?? ''}
           onChange={(event) => commit(withName(node, event.target.value))}
@@ -184,7 +184,7 @@ function updatePrimitive(primitive: PrimitiveGenerator, key: string, value: numb
   }
 }
 
-const handleStyle = { width: 8, height: 8, background: '#c4a36a', border: 'none' };
+const handleStyle = { width: 8, height: 8, background: 'var(--ns-brass)', border: 'none' };
 
 export function PrimitiveNode({ data, selected }: NodeProps<Node<FlowData, 'basePrimitive'>>) {
   const node = data.node;
@@ -194,7 +194,7 @@ export function PrimitiveNode({ data, selected }: NodeProps<Node<FlowData, 'base
     <NodeFrame node={node} accent="#e39b3a" selected={selected}>
       <Handle type="source" position={Position.Right} style={handleStyle} />
       <select
-        className="nodrag nopan w-full rounded border border-[#3a342c] bg-[#14120f] px-1 py-1"
+        className="nodrag nopan w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-1 py-1"
         aria-label="Primitive"
         value={node.primitive.kind}
         onChange={(event) => {
@@ -230,7 +230,7 @@ export function PrimitiveNode({ data, selected }: NodeProps<Node<FlowData, 'base
         onChange={(value) => commit({ ...node, positionMm: { ...node.positionMm, z: value } })}
       />
       <details className="nodrag nopan">
-        <summary className="cursor-pointer text-[10px] uppercase tracking-wide text-[#b3a89a]">Placement</summary>
+        <summary className="cursor-pointer text-[10px] uppercase tracking-wide text-[var(--ns-muted)]">Placement</summary>
         <div className="mt-1 flex flex-col gap-1.5">
           <NumberControl
             label="X"
@@ -306,7 +306,7 @@ export function FilletNode({ data, selected }: NodeProps<Node<FlowData, 'fillet'
         step={0.1}
         onChange={(value) => commit({ ...node, radiusMm: value })}
       />
-      <p className="text-[10px] leading-snug text-[#b3a89a]">
+      <p className="text-[10px] leading-snug text-[var(--ns-muted)]">
         The mesh stays sharp. manifold-3d has no edge fillet, so this radius is stored for the graph.
       </p>
     </NodeFrame>
@@ -323,9 +323,9 @@ export function BooleanNode({ data, selected }: NodeProps<Node<FlowData, 'boolea
       <Handle type="target" id="a" position={Position.Left} style={{ ...handleStyle, top: '38%' }} />
       <Handle type="target" id="b" position={Position.Left} style={{ ...handleStyle, top: '68%' }} />
       <Handle type="source" position={Position.Right} style={handleStyle} />
-      <p className="text-[10px] text-[#b3a89a]">a is the base. b is the tool.</p>
+      <p className="text-[10px] text-[var(--ns-muted)]">a is the base. b is the tool.</p>
       <select
-        className="nodrag nopan w-full rounded border border-[#3a342c] bg-[#14120f] px-1 py-1"
+        className="nodrag nopan w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-1 py-1"
         aria-label="Boolean operation"
         value={node.operation}
         onChange={(event) => {
@@ -351,7 +351,7 @@ export function SplitNode({ data, selected }: NodeProps<Node<FlowData, 'autoSpli
     <NodeFrame node={node} accent="#c4a36a" selected={selected}>
       <Handle type="target" position={Position.Left} style={handleStyle} />
       <Handle type="source" position={Position.Right} style={handleStyle} />
-      <p className="text-[10px] text-[#b3a89a]">
+      <p className="text-[10px] text-[var(--ns-muted)]">
         Limit {node.maxSizeMm.x} × {node.maxSizeMm.y} × {node.maxSizeMm.z} mm
       </p>
       <NumberControl
@@ -389,7 +389,7 @@ export function ConstraintNode({ data, selected }: NodeProps<Node<FlowData, 'con
   return (
     <NodeFrame node={node} accent="#b3a89a" selected={selected}>
       <Handle type="source" position={Position.Right} style={handleStyle} />
-      <p className="text-[10px] text-[#b3a89a]">
+      <p className="text-[10px] text-[var(--ns-muted)]">
         {node.relation} {node.axis}
       </p>
       <NumberControl

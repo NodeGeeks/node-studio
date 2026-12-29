@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isMakerJob, jobFromKinematics, type MakerJob } from './job.js';
 import { activeProfile, parseLibrary, seedLibrary, type ProfileLibrary } from './profiles.js';
 import { defaultPort, isPrinterProtocol, type PrinterProtocol } from './printer/types.js';
+import { parseThemeChoice, type ThemeChoice } from './theme.js';
 import {
   defaultFilamentSupports,
   parseFilamentSupports,
@@ -27,6 +28,7 @@ export interface MachineState {
   advanced: boolean;
   graphOpen: boolean;
   customMachine: boolean;
+  theme: ThemeChoice;
   filamentSupports: FilamentSupportSettings;
 }
 
@@ -68,6 +70,7 @@ export function seedMachineState(): MachineState {
     advanced: false,
     graphOpen: false,
     customMachine: false,
+    theme: 'system',
     filamentSupports: defaultFilamentSupports(0.4),
   };
 }
@@ -110,6 +113,7 @@ export function parseMachineState(raw: unknown): MachineState {
     advanced: savedFlag(record['advanced'], false),
     graphOpen: savedFlag(record['graphOpen'], false),
     customMachine: savedFlag(record['customMachine'], false),
+    theme: parseThemeChoice(record['theme']),
     filamentSupports: parseFilamentSupports(
       record['filamentSupports'],
       library.profiles.find((profile) => profile.kinematics === 'FDM')?.nozzleDiameterMm ?? 0.4,
@@ -134,6 +138,7 @@ export function serializeMachineState(state: MachineState): string {
     advanced: state.advanced,
     graphOpen: state.graphOpen,
     customMachine: state.customMachine,
+    theme: state.theme,
     filamentSupports: state.filamentSupports,
   });
 }

@@ -3,13 +3,16 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeTheme,
   safeStorage,
   shell,
   type OpenDialogOptions,
   type SaveDialogOptions,
   type WebContents,
 } from 'electron';
+import { execFile } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printerProfileSchema } from '@nodestudio/shared';
@@ -19,6 +22,7 @@ import { openSession, sealSession, type TokenCipher } from '../src/auth/token-va
 import { assertTokenExchange, isCognitoHostedUrl } from '../src/auth/pkce';
 import { parseMachineState, serializeMachineState } from '../src/machine-state';
 import { ipcChannels } from '../src/node-studio-api';
+import { linuxPrefersDark, parseThemeChoice, resolveTheme, windowBackground, type ThemeChoice } from '../src/theme';
 import {
   closePrinterSessions,
   controlPrinterJob,
@@ -49,6 +53,46 @@ const projectByteLimit = 32 * 1024 * 1024;
 const meshByteLimit = 64 * 1024 * 1024;
 const sliceByteLimit = 256 * 1024 * 1024;
 const secretByteLimit = 64 * 1024;
+const execFileAsync = promisify(execFile);
+let linuxSystemDark: boolean | null = null;
+let lastBroadcastDark: boolean | null = null;
+
+async function readGsettings(key: string): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync('gsettings', ['get', 'org.gnome.desktop.interface', key], {
+      timeout: 1500,
+    });
+    return stdout;
+  } catch {
+    return '';
+  }
+}
+
+async function refreshLinuxSystemDark(): Promise<void> {
+  if (process.platform !== 'linux') {
+    linuxSystemDark = null;
+    return;
+  }
+  linuxSystemDark = linuxPrefersDark(await readGsettings('color-scheme'), await readGsettings('gtk-theme'));
+}
+
+function systemPrefersDark(): boolean {
+  if (linuxSystemDark !== null) return linuxSystemDark;
+  return nativeTheme.shouldUseDarkColors;
+}
+
+function broadcastSystemTheme(): void {
+  const dark = systemPrefersDark();
+  if (lastBroadcastDark === dark) {
+    paintWindows();
+    return;
+  }
+  lastBroadcastDark = dark;
+  paintWindows();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(ipcChannels.themeNative, dark);
+  }
+}
 
 function preloadPath(): string {
   return join(moduleDir, '../preload/index.cjs');
@@ -66,6 +110,22 @@ function sessionCipher(): TokenCipher {
   };
 }
 
+function resolvedWindowTheme(): 'light' | 'dark' {
+  return resolveTheme(parseThemeChoice(nativeTheme.themeSource), systemPrefersDark());
+}
+
+function paintWindows(): void {
+  const color = windowBackground(resolvedWindowTheme());
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.setBackgroundColor(color);
+  }
+}
+
+function applyNativeTheme(choice: ThemeChoice): void {
+  nativeTheme.themeSource = choice;
+  paintWindows();
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1560,
@@ -73,7 +133,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 720,
     show: false,
-    backgroundColor: '#14120f',
+    backgroundColor: windowBackground(resolvedWindowTheme()),
     title: 'NodeStudio',
     webPreferences: {
       preload: preloadPath(),
@@ -450,6 +510,15 @@ function registerIpc(): void {
   ipcMain.handle(ipcChannels.updateInstall, (event) => installAppUpdate(event.sender));
 
   ipcMain.handle(ipcChannels.updateOpenRelease, () => openReleasePage());
+
+  ipcMain.handle(ipcChannels.themeSet, (_event, choice: unknown) => {
+    applyNativeTheme(parseThemeChoice(choice));
+  });
+
+  ipcMain.handle(ipcChannels.themeSystemDark, async () => {
+    await refreshLinuxSystemDark();
+    return systemPrefersDark();
+  });
 }
 
 try {
@@ -483,22 +552,34 @@ if (!hasLock) {
 
   app.whenReady().then(() => {
     registerIpc();
+    nativeTheme.on('updated', () => {
+      void refreshLinuxSystemDark().then(() => broadcastSystemTheme());
+    });
+    setInterval(() => {
+      void refreshLinuxSystemDark().then(() => broadcastSystemTheme());
+    }, 1000);
     void loadDesktopConfig().then((config) => {
       console.log(config.api === 'mock' ? 'NodeStudio design API: local mock' : 'NodeStudio design API: configured');
     });
-    const win = createWindow();
-    win.webContents.on('did-finish-load', () => {
-      if (queuedAuthUrl) {
-        win.webContents.send(ipcChannels.authCallback, queuedAuthUrl);
-        queuedAuthUrl = undefined;
-      }
-      void checkOnOpenIfEnabled().then((status) => {
-        if (!status || win.isDestroyed()) return;
-        win.webContents.send(ipcChannels.updateStatus, status);
+    void Promise.all([
+      readOptionalJson(join(app.getPath('userData'), 'machine-state.json')),
+      refreshLinuxSystemDark(),
+    ]).then(([raw]) => {
+      applyNativeTheme(parseMachineState(raw).theme);
+      const win = createWindow();
+      win.webContents.on('did-finish-load', () => {
+        if (queuedAuthUrl) {
+          win.webContents.send(ipcChannels.authCallback, queuedAuthUrl);
+          queuedAuthUrl = undefined;
+        }
+        void checkOnOpenIfEnabled().then((status) => {
+          if (!status || win.isDestroyed()) return;
+          win.webContents.send(ipcChannels.updateStatus, status);
+        });
       });
-    });
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      });
     });
   });
 

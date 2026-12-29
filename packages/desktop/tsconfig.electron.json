@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["electron/**/*.ts", "src/node-studio-api.ts", "src/updates.ts", "electron.vite.config.ts"]
+  "include": ["electron/**/*.ts", "src/node-studio-api.ts", "src/updates.ts", "src/theme.ts", "src/machine-state.ts", "electron.vite.config.ts"]
 }

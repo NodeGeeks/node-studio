@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { BuildVolumeMm, Kinematics } from '@nodestudio/shared';
+import type { ResolvedTheme } from '../theme';
 
 function gridLines(width: number, depth: number, divisions: number, y: number): Float32Array {
   const points: number[] = [];
@@ -76,7 +77,15 @@ function LineSet({ positions, color }: { positions: Float32Array; color: string 
   );
 }
 
-export function PrintBed({ volume, kinematics }: { volume: BuildVolumeMm; kinematics: Kinematics }) {
+export function PrintBed({
+  volume,
+  kinematics,
+  theme,
+}: {
+  volume: BuildVolumeMm;
+  kinematics: Kinematics;
+  theme: ResolvedTheme;
+}) {
   const minor = useMemo(
     () => gridLines(volume.x, volume.y, Math.max(2, Math.round(volume.x / 10)), 0.05),
     [volume.x, volume.y],
@@ -89,20 +98,77 @@ export function PrintBed({ volume, kinematics }: { volume: BuildVolumeMm; kinema
   const resin = kinematics === 'MSLA';
   const mill = kinematics === 'CNC';
   const laser = kinematics === 'LASER';
-  const plate = resin ? '#1a333c' : mill ? '#2a3328' : laser ? '#33282a' : '#3a342c';
-  const minorColor = resin ? '#2c4d58' : mill ? '#3d5340' : laser ? '#5a3d42' : '#4a4338';
-  const majorColor = resin ? '#3f8b9a' : mill ? '#7aa36a' : laser ? '#d47a6a' : '#8a7350';
-  const cageColor = resin ? '#6ec8d4' : mill ? '#9ad48a' : laser ? '#e39b8a' : '#c4a36a';
+  const light = theme === 'light';
+  const plate = light
+    ? resin
+      ? '#d7eef2'
+      : mill
+        ? '#e0eadb'
+        : laser
+          ? '#f0ddd9'
+          : '#efe6d8'
+    : resin
+      ? '#1a333c'
+      : mill
+        ? '#2a3328'
+        : laser
+          ? '#33282a'
+          : '#3a342c';
+  const minorColor = light
+    ? resin
+      ? '#b7d5dc'
+      : mill
+        ? '#c5d4be'
+        : laser
+          ? '#e0c8c4'
+          : '#d5cbbd'
+    : resin
+      ? '#2c4d58'
+      : mill
+        ? '#3d5340'
+        : laser
+          ? '#5a3d42'
+          : '#4a4338';
+  const majorColor = light
+    ? resin
+      ? '#2f7f8c'
+      : mill
+        ? '#4f7a42'
+        : laser
+          ? '#b85a4c'
+          : '#8a7350'
+    : resin
+      ? '#3f8b9a'
+      : mill
+        ? '#7aa36a'
+        : laser
+          ? '#d47a6a'
+          : '#8a7350';
+  const cageColor = light
+    ? resin
+      ? '#1a6b78'
+      : mill
+        ? '#2f6a28'
+        : laser
+          ? '#9a4034'
+          : '#8a6a32'
+    : resin
+      ? '#6ec8d4'
+      : mill
+        ? '#9ad48a'
+        : laser
+          ? '#e39b8a'
+          : '#c4a36a';
 
   return (
     <group>
       <mesh position={[0, -0.6, 0]} raycast={() => null}>
         <boxGeometry args={[volume.x, 1.2, volume.y]} />
-        <meshStandardMaterial
-          color={plate}
-          roughness={0.92}
-          metalness={0.04}
-        />
+        {light ? (
+          <meshBasicMaterial color={plate} />
+        ) : (
+          <meshStandardMaterial color={plate} roughness={0.92} metalness={0.04} />
+        )}
       </mesh>
       <LineSet positions={minor} color={minorColor} />
       <LineSet positions={major} color={majorColor} />

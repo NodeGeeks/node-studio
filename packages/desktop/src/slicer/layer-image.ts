@@ -18,26 +18,32 @@ interface Rgb {
  * Top-down picture of the mesh cut at `zMm`, drawn on the bed.
  * Filled pixels are the plastic or resin at that height, not a toolpath stroke.
  */
+const defaultBed: Rgb = { r: 20, g: 18, b: 15 };
+const defaultStroke: Rgb = { r: 90, g: 78, b: 58 };
+
 export function rasterizeLayer(input: {
   mesh: CompiledMesh;
   zMm: number;
   bed: { x: number; y: number };
   color: Rgb;
   longEdge?: number;
+  bedColor?: Rgb;
+  bedStroke?: Rgb;
 }): LayerBitmap {
   const longEdge = input.longEdge ?? 220;
   const bedX = Math.max(input.bed.x, 1);
   const bedY = Math.max(input.bed.y, 1);
   const width = bedX >= bedY ? longEdge : Math.max(8, Math.round((longEdge * bedX) / bedY));
   const height = bedY >= bedX ? longEdge : Math.max(8, Math.round((longEdge * bedY) / bedX));
+  const bedColor = input.bedColor ?? defaultBed;
   const rgba = new Uint8ClampedArray(width * height * 4);
   for (let pixel = 0; pixel < width * height; pixel += 1) {
-    rgba[pixel * 4] = 20;
-    rgba[pixel * 4 + 1] = 18;
-    rgba[pixel * 4 + 2] = 15;
+    rgba[pixel * 4] = bedColor.r;
+    rgba[pixel * 4 + 1] = bedColor.g;
+    rgba[pixel * 4 + 2] = bedColor.b;
     rgba[pixel * 4 + 3] = 255;
   }
-  strokeBed(rgba, width, height);
+  strokeBed(rgba, width, height, input.bedStroke ?? defaultStroke);
 
   const segments = planeSegments(input.mesh, input.zMm);
   const filled = fillSegments(rgba, width, height, bedX, bedY, segments, input.color);
@@ -45,13 +51,13 @@ export function rasterizeLayer(input: {
   return { width, height, rgba, filledPixels: filled };
 }
 
-function strokeBed(rgba: Uint8ClampedArray, width: number, height: number): void {
+function strokeBed(rgba: Uint8ClampedArray, width: number, height: number, stroke: Rgb): void {
   const paint = (x: number, y: number) => {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const offset = (y * width + x) * 4;
-    rgba[offset] = 90;
-    rgba[offset + 1] = 78;
-    rgba[offset + 2] = 58;
+    rgba[offset] = stroke.r;
+    rgba[offset + 1] = stroke.g;
+    rgba[offset + 2] = stroke.b;
   };
   for (let x = 0; x < width; x += 1) {
     paint(x, 0);
@@ -213,14 +219,14 @@ export function rasterizeMask(input: {
 }
 
 /** Tint a mask for the layer preview. Full exposure uses `color`. Empty stays the bed. */
-export function maskPreviewRgba(gray: Uint8Array, color: Rgb): Uint8ClampedArray {
+export function maskPreviewRgba(gray: Uint8Array, color: Rgb, bed: Rgb = defaultBed): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(gray.length * 4);
   for (let index = 0; index < gray.length; index += 1) {
     const blend = (gray[index] ?? 0) / 255;
     const offset = index * 4;
-    rgba[offset] = Math.round(20 + (color.r - 20) * blend);
-    rgba[offset + 1] = Math.round(18 + (color.g - 18) * blend);
-    rgba[offset + 2] = Math.round(15 + (color.b - 15) * blend);
+    rgba[offset] = Math.round(bed.r + (color.r - bed.r) * blend);
+    rgba[offset + 1] = Math.round(bed.g + (color.g - bed.g) * blend);
+    rgba[offset + 2] = Math.round(bed.b + (color.b - bed.b) * blend);
     rgba[offset + 3] = 255;
   }
   return rgba;

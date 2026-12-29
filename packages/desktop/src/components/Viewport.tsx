@@ -8,9 +8,18 @@ import type { CompiledMesh, GeometryNotice, MeshBounds } from '../geometry/mesh'
 import { cadOffsetToThree, cadPositionsToThree, cadToThree, threeBedDeltaToCad } from '../geometry/view-space';
 import type { PlateOffset } from '../plate/plate';
 import { sampleCatalog, type SampleKind } from '../plate/samples';
-import { rasterizeLayer } from '../slicer/layer-image';
+import { maskPreviewRgba, rasterizeLayer } from '../slicer/layer-image';
 import type { ResinLayerImage } from '../slicer/resin-slice';
 import type { SliceLayer } from '../slicer/slice-plan';
+import {
+  layerBedRgb,
+  layerBedStroke,
+  modelToolpathColor,
+  supportToolpathColor,
+  windowBackground,
+  type ResolvedTheme,
+} from '../theme';
+import { useResolvedTheme } from '../theme-dom';
 import { PrintBed } from './PrintBed';
 
 const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -95,6 +104,7 @@ function ModelView({
   faded,
   heatmap,
   profile,
+  theme,
   onSelect,
   onMove,
   onOpenMenu,
@@ -105,6 +115,7 @@ function ModelView({
   faded: boolean;
   heatmap: HeatmapMode;
   profile: PrinterProfile;
+  theme: ResolvedTheme;
   onSelect: (id: string) => void;
   onMove: (id: string, offset: PlateOffset) => void;
   onOpenMenu: (id: string, clientX: number, clientY: number) => void;
@@ -236,11 +247,11 @@ function ModelView({
             opacity={faded ? 0.35 : 1}
           />
         )}
-        {selected ? <Edges color="#d6ff4a" threshold={20} /> : null}
+        {selected ? <Edges color={modelToolpathColor(theme)} threshold={20} /> : null}
       </mesh>
       {selected ? (
         <lineSegments geometry={outline}>
-          <lineBasicMaterial color="#d6ff4a" />
+          <lineBasicMaterial color={modelToolpathColor(theme)} />
         </lineSegments>
       ) : null}
     </group>
@@ -326,7 +337,17 @@ function loopSegments(layers: SliceLayer[], through: number, supports: boolean):
   return new Float32Array(points);
 }
 
-function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; through: number; kinematics: Kinematics }) {
+function Toolpaths({
+  layers,
+  through,
+  kinematics,
+  theme,
+}: {
+  layers: SliceLayer[];
+  through: number;
+  kinematics: Kinematics;
+  theme: ResolvedTheme;
+}) {
   const positions = useMemo(() => loopSegments(layers, through, false), [layers, through]);
   const supportPositions = useMemo(() => loopSegments(layers, through, true), [layers, through]);
   const geometry = useMemo(() => {
@@ -355,7 +376,7 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
     return lines;
   }, [layers, thick, through]);
   if (positions.length === 0 && supportPositions.length === 0) return null;
-  const color = kinematics === 'LASER' ? '#ff6b4a' : '#d6ff4a';
+  const color = modelToolpathColor(theme, kinematics);
   if (thick) {
     return (
       <group>
@@ -374,7 +395,7 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
       ) : null}
       {supportPositions.length > 0 ? (
         <lineSegments geometry={supportGeometry}>
-          <lineBasicMaterial color="#5ec8ff" />
+          <lineBasicMaterial color={supportToolpathColor(theme)} />
         </lineSegments>
       ) : null}
     </group>
@@ -424,23 +445,34 @@ function LayerPreview({
   exposureTimeS: number | null;
   layer: SliceLayer | null;
 }) {
+  const theme = useResolvedTheme();
+  const fill =
+    kinematics === 'MSLA'
+      ? { r: 122, g: 215, b: 226 }
+      : kinematics === 'CNC'
+        ? { r: 154, g: 212, b: 138 }
+        : kinematics === 'LASER'
+          ? { r: 227, g: 155, b: 138 }
+          : { r: 227, g: 155, b: 58 };
   const bitmap = useMemo(() => {
-    if (image) return image;
+    const bedColor = layerBedRgb(theme);
+    if (image) {
+      return {
+        width: image.width,
+        height: image.height,
+        rgba: maskPreviewRgba(image.gray, fill, bedColor),
+      };
+    }
     return rasterizeLayer({
       mesh,
       zMm,
       bed: { x: volume.x, y: volume.y },
-      color:
-        kinematics === 'MSLA'
-          ? { r: 122, g: 215, b: 226 }
-          : kinematics === 'CNC'
-            ? { r: 154, g: 212, b: 138 }
-            : kinematics === 'LASER'
-              ? { r: 227, g: 155, b: 138 }
-              : { r: 227, g: 155, b: 58 },
+      color: fill,
       longEdge: 180,
+      bedColor,
+      bedStroke: layerBedStroke(theme),
     });
-  }, [image, kinematics, mesh, volume.x, volume.y, zMm]);
+  }, [fill.b, fill.g, fill.r, image, mesh, theme, volume.x, volume.y, zMm]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -452,22 +484,24 @@ function LayerPreview({
     const pixels = new Uint8ClampedArray(bitmap.rgba);
     context.putImageData(new ImageData(pixels, bitmap.width, bitmap.height), 0, 0);
     if (kinematics === 'FDM' && layer) {
-      for (const loop of layer.loops) paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, '#d6ff4a');
+      for (const loop of layer.loops) {
+        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, modelToolpathColor(theme));
+      }
       for (const loop of layer.supportLoops ?? []) {
-        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, '#5ec8ff', 2.8);
+        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, supportToolpathColor(theme), 2.8);
       }
     }
-  }, [bitmap, kinematics, layer, volume.x, volume.y]);
+  }, [bitmap, kinematics, layer, theme, volume.x, volume.y]);
   return (
-    <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[#3a342c] bg-[#1c1915]/95 p-2" data-layer-preview>
-      <p className="text-xs text-[#f4efe6]">Layer preview</p>
-      <p className="mb-1 text-[10px] text-[#b3a89a]" data-layer-caption>
+    <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/95 p-2" data-layer-preview>
+      <p className="text-xs text-[var(--ns-text)]">Layer preview</p>
+      <p className="mb-1 text-[10px] text-[var(--ns-muted)]" data-layer-caption>
         {layerLabel} · {zMm.toFixed(2)} mm
         {image ? ` · ${resinLayerRoleLabel(image.role)} · ${image.exposureTimeS} s · ${antiAliasingLabel(image.antiAliasing)}` : ''}
         {!image && exposureTimeS != null ? ` · ${exposureTimeS} s` : ''}
       </p>
       <canvas ref={canvasRef} className="h-auto w-full rounded-sm" aria-label="Layer preview" />
-      <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">
+      <p className="mt-1 text-[10px] leading-snug text-[var(--ns-muted)]">
         {image
           ? `Resin layer image. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
           : kinematics === 'FDM'
@@ -551,6 +585,8 @@ export function Viewport({
   const outside = notices.some((notice) => notice.code === 'outside-bed');
   const selected = models.find((model) => model.selected) ?? null;
   const faded = Boolean(layers && layers.length > 0);
+  const theme = useResolvedTheme();
+  const canvasBackground = windowBackground(theme);
 
   useEffect(() => {
     const release = () => {
@@ -594,7 +630,7 @@ export function Viewport({
   return (
     <div
       ref={frame}
-      className="relative h-full min-h-0 w-full bg-[#14120f]"
+      className="relative h-full min-h-0 w-full bg-[var(--ns-bg)]"
       onContextMenu={(event) => event.preventDefault()}
     >
       <Canvas
@@ -610,11 +646,11 @@ export function Viewport({
           setMenu(null);
         }}
       >
-        <color attach="background" args={['#14120f']} />
-        <ambientLight intensity={0.55} />
+        <color attach="background" args={[canvasBackground]} />
+        <ambientLight intensity={theme === 'light' ? 0.95 : 0.55} />
         <directionalLight position={[volume.x, volume.z, volume.y]} intensity={1.35} />
         <directionalLight position={[-volume.x * 0.4, volume.z * 0.4, -volume.y]} intensity={0.35} />
-        <PrintBed volume={volume} kinematics={kinematics} />
+        <PrintBed volume={volume} kinematics={kinematics} theme={theme} />
         <BedPicker
           volume={volume}
           onClear={() => {
@@ -638,29 +674,30 @@ export function Viewport({
             }}
             heatmap={heatmap}
             profile={profile}
+            theme={theme}
           />
         ))}
         {(kinematics === 'FDM' || kinematics === 'CNC' || kinematics === 'LASER') && layers && layers.length > 0 ? (
-          <Toolpaths layers={layers} through={layerThrough} kinematics={kinematics} />
+          <Toolpaths layers={layers} through={layerThrough} kinematics={kinematics} theme={theme} />
         ) : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
       </Canvas>
       <div className="pointer-events-none absolute left-4 top-4 max-w-md text-sm">
-        <p className="text-[#f4efe6]" data-bed-label>
+        <p className="text-[var(--ns-text)]" data-bed-label>
           {bedLabel}
         </p>
-        <p className="text-[#b3a89a]">Z up · bed center is the origin</p>
-        <p className="text-[#d6ff4a]" data-selected-model>
+        <p className="text-[var(--ns-muted)]">Z up · bed center is the origin</p>
+        <p className="text-[var(--ns-lime)]" data-selected-model>
           {selected
             ? `${selected.name} selected · ${selected.rotationZDeg}° · ${selected.uniformScale}×`
             : 'Click a model to select it'}
         </p>
         {kinematics === 'FDM' && layers && layers.some((layer) => (layer.supportLoops?.length ?? 0) > 0) ? (
           <p className="text-xs" data-support-legend>
-            <span className="text-[#d6ff4a]">Model toolpath</span>
+            <span className="text-[var(--ns-lime)]">Model toolpath</span>
             {' · '}
-            <span className="text-[#5ec8ff]">Filament supports</span>
+            <span className="text-[var(--ns-cyan)]">Filament supports</span>
           </p>
         ) : null}
         {selected ? (
@@ -668,7 +705,7 @@ export function Viewport({
             <button
               type="button"
               data-plate-action="duplicate"
-              className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+              className="rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 px-2 py-1 text-xs text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
               onClick={() => onDuplicate(selected.id)}
             >
               Duplicate
@@ -676,15 +713,15 @@ export function Viewport({
             <button
               type="button"
               data-plate-action="rotate"
-              className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6] hover:border-[#c4a36a]"
+              className="rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 px-2 py-1 text-xs text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
               onClick={() => onRotate(selected.id)}
             >
               Rotate 90°
             </button>
-            <label className="flex items-center gap-1 rounded border border-[#3a342c] bg-[#1c1915]/90 px-2 py-1 text-xs text-[#f4efe6]">
+            <label className="flex items-center gap-1 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 px-2 py-1 text-xs text-[var(--ns-text)]">
               Scale
               <input
-                className="w-16 rounded border border-[#3a342c] bg-[#14120f] px-1 py-0.5 text-[#f4efe6] outline-none focus:border-[#c4a36a]"
+                className="w-16 rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-1 py-0.5 text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
                 type="number"
                 min={0.05}
                 max={20}
@@ -707,7 +744,7 @@ export function Viewport({
             type="button"
             data-heatmap="overhang"
             aria-pressed={heatmap === 'overhang'}
-            className={`rounded border px-2 py-1 text-xs ${heatmap === 'overhang' ? 'border-[#d6ff4a] text-[#d6ff4a]' : 'border-[#3a342c] bg-[#1c1915]/90 text-[#f4efe6]'}`}
+            className={`rounded border px-2 py-1 text-xs ${heatmap === 'overhang' ? 'border-[var(--ns-lime)] text-[var(--ns-lime)]' : 'border-[var(--ns-line)] bg-[var(--ns-panel)]/90 text-[var(--ns-text)]'}`}
             onClick={() => setHeatmap((current) => (current === 'overhang' ? 'off' : 'overhang'))}
           >
             Overhang
@@ -716,32 +753,32 @@ export function Viewport({
             type="button"
             data-heatmap="walls"
             aria-pressed={heatmap === 'walls'}
-            className={`rounded border px-2 py-1 text-xs ${heatmap === 'walls' ? 'border-[#d6ff4a] text-[#d6ff4a]' : 'border-[#3a342c] bg-[#1c1915]/90 text-[#f4efe6]'}`}
+            className={`rounded border px-2 py-1 text-xs ${heatmap === 'walls' ? 'border-[var(--ns-lime)] text-[var(--ns-lime)]' : 'border-[var(--ns-line)] bg-[var(--ns-panel)]/90 text-[var(--ns-text)]'}`}
             onClick={() => setHeatmap((current) => (current === 'walls' ? 'off' : 'walls'))}
           >
             Wall thickness
           </button>
         </div>
         {legend ? (
-          <p className="rounded border border-[#3a342c] bg-[#1c1915]/90 p-2 text-[10px] leading-snug text-[#b3a89a]" data-heatmap-legend>
+          <p className="rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 p-2 text-[10px] leading-snug text-[var(--ns-muted)]" data-heatmap-legend>
             {legend.detail}
           </p>
         ) : null}
         {motionNote ? (
-          <p className="rounded border border-[#3a342c] bg-[#1c1915]/90 p-2 text-[10px] leading-snug text-[#f4efe6]" data-motion-estimate>
+          <p className="rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 p-2 text-[10px] leading-snug text-[var(--ns-text)]" data-motion-estimate>
             {motionNote}
           </p>
         ) : null}
       </div>
       <div className="absolute right-3 top-3 z-10 flex flex-col items-stretch gap-1">
-        <p className="text-xs text-[#b3a89a]">Add model</p>
+        <p className="text-xs text-[var(--ns-muted)]">Add model</p>
         {sampleCatalog.map((item) => (
           <button
             key={item.kind}
             type="button"
             title={item.title}
             data-add-model={item.kind}
-            className="rounded border border-[#3a342c] bg-[#1c1915]/90 px-2.5 py-1 text-left text-sm text-[#f4efe6] hover:border-[#c4a36a]"
+            className="rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/90 px-2.5 py-1 text-left text-sm text-[var(--ns-text)] hover:border-[var(--ns-brass)]"
             onClick={() => onAdd(item.kind)}
           >
             {item.label}
@@ -750,18 +787,18 @@ export function Viewport({
       </div>
       {menu?.kind === 'model' ? (
         <div
-          className="absolute z-30 min-w-36 rounded border border-[#3a342c] bg-[#1c1915] p-1 shadow-lg"
+          className="absolute z-30 min-w-36 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)] p-1 shadow-lg"
           style={{ left: menu.x, top: menu.y }}
           role="menu"
           data-model-menu={menu.id}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <p className="px-2 py-1 text-xs text-[#b3a89a]">{menu.name}</p>
+          <p className="px-2 py-1 text-xs text-[var(--ns-muted)]">{menu.name}</p>
           <button
             type="button"
             role="menuitem"
             data-model-action="duplicate"
-            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[var(--ns-text)] hover:bg-[var(--ns-line)]"
             onClick={() => {
               onDuplicate(menu.id);
               setMenu(null);
@@ -773,7 +810,7 @@ export function Viewport({
             type="button"
             role="menuitem"
             data-model-action="rotate"
-            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[var(--ns-text)] hover:bg-[var(--ns-line)]"
             onClick={() => {
               onRotate(menu.id);
               setMenu(null);
@@ -785,7 +822,7 @@ export function Viewport({
             type="button"
             role="menuitem"
             data-model-action="delete"
-            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[var(--ns-text)] hover:bg-[var(--ns-line)]"
             onClick={() => {
               onDelete(menu.id);
               setMenu(null);
@@ -797,20 +834,20 @@ export function Viewport({
       ) : null}
       {menu?.kind === 'add' ? (
         <div
-          className="absolute z-30 min-w-44 rounded border border-[#3a342c] bg-[#1c1915] p-1 shadow-lg"
+          className="absolute z-30 min-w-44 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)] p-1 shadow-lg"
           style={{ left: menu.x, top: menu.y }}
           role="menu"
           data-bed-menu="add"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <p className="px-2 py-1 text-xs text-[#b3a89a]">Add a model</p>
+          <p className="px-2 py-1 text-xs text-[var(--ns-muted)]">Add a model</p>
           {sampleCatalog.map((item) => (
             <button
               key={item.kind}
               type="button"
               role="menuitem"
               data-bed-add={item.kind}
-              className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+              className="w-full rounded px-2 py-1 text-left text-sm text-[var(--ns-text)] hover:bg-[var(--ns-line)]"
               onClick={() => {
                 onAdd(item.kind);
                 setMenu(null);
@@ -823,7 +860,7 @@ export function Viewport({
             type="button"
             role="menuitem"
             data-bed-add="file"
-            className="w-full rounded px-2 py-1 text-left text-sm text-[#f4efe6] hover:bg-[#3a342c]"
+            className="w-full rounded px-2 py-1 text-left text-sm text-[var(--ns-text)] hover:bg-[var(--ns-line)]"
             onClick={() => {
               onImportFile();
               setMenu(null);
@@ -850,7 +887,7 @@ export function Viewport({
         />
       ) : null}
       {layers && layers.length > 0 ? (
-        <label className="absolute bottom-16 left-4 right-4 max-w-md text-xs text-[#d6ff4a]">
+        <label className="absolute bottom-16 left-4 right-4 max-w-md text-xs text-[var(--ns-lime)]">
           <span className="mb-1 block">
             Layer {Math.min(layerThrough + 1, layers.length)} / {layers.length}
           </span>
@@ -867,7 +904,7 @@ export function Viewport({
         </label>
       ) : null}
       <div className="pointer-events-none absolute bottom-4 left-4 right-4 text-sm">
-        <p className="text-[#f4efe6]" data-mesh-status>
+        <p className="text-[var(--ns-text)]" data-mesh-status>
           {compiling
             ? 'Compiling mesh…'
             : error
@@ -877,7 +914,7 @@ export function Viewport({
                 : 'No solid geometry'}
         </p>
         {notices.length > 0 ? (
-          <ul className="mt-1 max-h-24 overflow-hidden text-[#b3a89a]">
+          <ul className="mt-1 max-h-24 overflow-hidden text-[var(--ns-muted)]">
             {notices.slice(0, 3).map((notice) => (
               <li key={`${notice.code}-${notice.nodeId ?? ''}-${notice.message}`}>{notice.message}</li>
             ))}

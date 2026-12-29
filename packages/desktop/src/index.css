@@ -1,5 +1,50 @@
 @import "tailwindcss";
 
+:root,
+html[data-resolved-theme='dark'] {
+  color-scheme: dark;
+  --ns-bg: #14120f;
+  --ns-panel: #1c1915;
+  --ns-line: #3a342c;
+  --ns-text: #f4efe6;
+  --ns-muted: #b3a89a;
+  --ns-brass: #c4a36a;
+  --ns-accent: #3a2c18;
+  --ns-bubble: #241f1a;
+  --ns-error: #e07a5f;
+  --ns-lime: #d6ff4a;
+  --ns-cyan: #5ec8ff;
+  --ns-msla-bg: #1a333c;
+  --ns-cnc-bg: #243326;
+  --ns-laser-bg: #332428;
+  --ns-msla: #7ad7e2;
+  --ns-cnc: #9ad48a;
+  --ns-laser: #e39b8a;
+  --ns-fdm: #e39b3a;
+}
+
+html[data-resolved-theme='light'] {
+  color-scheme: light;
+  --ns-bg: #f6f1e8;
+  --ns-panel: #fffaf3;
+  --ns-line: #d4cbbd;
+  --ns-text: #1c1915;
+  --ns-muted: #6b6258;
+  --ns-brass: #8a6a32;
+  --ns-accent: #efe0c4;
+  --ns-bubble: #efe8dc;
+  --ns-error: #b42318;
+  --ns-lime: #3f5c00;
+  --ns-cyan: #0b6a86;
+  --ns-msla-bg: #d5eef2;
+  --ns-cnc-bg: #dcead6;
+  --ns-laser-bg: #f3ddd8;
+  --ns-msla: #1a6b78;
+  --ns-cnc: #2f6a28;
+  --ns-laser: #9a4034;
+  --ns-fdm: #9a5a10;
+}
+
 html,
 body,
 #root {
@@ -8,13 +53,14 @@ body,
 }
 
 body {
-  background: #14120f;
-  color: #f4efe6;
+  background: var(--ns-bg);
+  color: var(--ns-text);
   font-family: "Avenir Next", "Segoe UI", sans-serif;
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -23,20 +69,20 @@ input[type='number'] {
 }
 
 input[type='range'] {
-  accent-color: #c4a36a;
+  accent-color: var(--ns-brass);
 }
 
 .nodestudio-flow {
-  background: #14120f;
+  background: var(--ns-bg);
 }
 
 .nodestudio-flow .react-flow__controls-button {
-  background: #1c1915;
-  border-bottom-color: #3a342c;
-  fill: #f4efe6;
+  background: var(--ns-panel);
+  border-bottom-color: var(--ns-line);
+  fill: var(--ns-text);
 }
 
 .nodestudio-flow .react-flow__attribution {
   background: transparent;
-  color: #b3a89a;
+  color: var(--ns-muted);
 }
