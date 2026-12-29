@@ -10,6 +10,8 @@ export interface SliceLayer {
   index: number;
   zMm: number;
   loops: SlicePoint[][];
+  /** Filament support beads. Absent on resin, mill, laser, and older plans. */
+  supportLoops?: SlicePoint[][];
 }
 
 export interface SlicePlan {

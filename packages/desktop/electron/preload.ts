@@ -46,6 +46,7 @@ const api: NodeStudioAPI = {
     ipcRenderer.invoke(ipcChannels.sliceMesh, {
       bytes: meshBytes(request.bytes),
       profile: request.profile,
+      supports: request.supports,
     }),
   readMachine: () => ipcRenderer.invoke(ipcChannels.readMachine),
   writeMachine: (contents) => ipcRenderer.invoke(ipcChannels.writeMachine, contents),

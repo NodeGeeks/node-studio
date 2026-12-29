@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { PrinterProfile } from '@nodestudio/shared';
 import type { SliceMeshResult } from '../src/node-studio-api';
+import { parseFilamentSupports, type FilamentSupportSettings } from '../src/slicer/filament-supports';
 import { pickSlicer, shouldRunSlicer, slicerArguments, slicerCandidates, slicerInstallHint } from '../src/slicer/sidecar';
 import { sliceLayerHeightMm } from '../src/slicer/slice-plan';
 
@@ -69,7 +70,11 @@ async function findGcode(dir: string): Promise<string | null> {
   return match ? join(dir, match) : null;
 }
 
-export async function sliceWithSidecar(stl: Uint8Array, profile: PrinterProfile): Promise<SliceMeshResult> {
+export async function sliceWithSidecar(
+  stl: Uint8Array,
+  profile: PrinterProfile,
+  supports?: FilamentSupportSettings,
+): Promise<SliceMeshResult> {
   if (!shouldRunSlicer(profile)) {
     return {
       slicer: null,
@@ -102,6 +107,7 @@ export async function sliceWithSidecar(stl: Uint8Array, profile: PrinterProfile)
       layerHeightMm: sliceLayerHeightMm(profile),
       nozzleDiameterMm: profile.nozzleDiameterMm,
       buildVolumeMm: profile.buildVolumeMm,
+      supports: parseFilamentSupports(supports, profile.nozzleDiameterMm),
     });
     const result = await run(command, args, dir);
     const output = picked.kind === 'prusa' ? gcodePath : await findGcode(dir);

@@ -52,8 +52,13 @@ import { isCamKinematics, type PrinterProfile } from '@nodestudio/shared';
 import { motionSummary } from './slicer/axis-motion';
 import { planCamJob } from './slicer/cam';
 import { parseGcodeLayers, planToGcode } from './slicer/gcode';
+import {
+  clampFilamentSupports,
+  planFilamentSlice,
+  type FilamentSupportSettings,
+} from './slicer/filament-supports';
 import { resinSliceArchive, resinSliceToText, resinTimeNote, sliceResin, type ResinLayerImage } from './slicer/resin-slice';
-import { planSlices, type SlicePlan } from './slicer/slice-plan';
+import { type SlicePlan } from './slicer/slice-plan';
 import { loadAccountProject, projectStorageNote, saveAccountProject } from './sync/project-sync';
 
 function desktopApi(): NodeStudioAPI | null {
@@ -117,6 +122,7 @@ export function App() {
   const [advanced, setAdvanced] = useState(seeded.advanced);
   const [graphOpen, setGraphOpen] = useState(seeded.graphOpen);
   const [customMachine, setCustomMachine] = useState(seeded.customMachine);
+  const [filamentSupports, setFilamentSupports] = useState<FilamentSupportSettings>(seeded.filamentSupports);
   const [changingJob, setChangingJob] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
@@ -268,6 +274,7 @@ export function App() {
           setAdvanced(parsed.advanced);
           setGraphOpen(parsed.graphOpen);
           setCustomMachine(parsed.customMachine);
+          setFilamentSupports(parsed.filamentSupports);
         }
       } catch {
         // The seed library stays on screen when the saved file cannot be read.
@@ -291,6 +298,7 @@ export function App() {
         advanced,
         graphOpen,
         customMachine,
+        filamentSupports,
       });
       if (api?.writeMachine) {
         void api.writeMachine(contents).catch((error: unknown) => {
@@ -301,7 +309,7 @@ export function App() {
       }
     }, 250);
     return () => window.clearTimeout(handle);
-  }, [api, library, link, job, advanced, graphOpen, customMachine, machineReady]);
+  }, [api, library, link, job, advanced, graphOpen, customMachine, filamentSupports, machineReady]);
 
   useEffect(() => {
     if (!api?.getUpdateSettings) return undefined;
@@ -345,6 +353,11 @@ export function App() {
   useEffect(() => {
     setSlice({ plan: null, gcode: null, busy: false, error: null, through: 0, resinLayers: null });
   }, [profile.id, meshToken]);
+
+  useEffect(() => {
+    if (profile.kinematics !== 'FDM') return;
+    setFilamentSupports((current) => clampFilamentSupports(current, profile.nozzleDiameterMm));
+  }, [profile.kinematics, profile.nozzleDiameterMm]);
 
   function applyJob(next: { job: MakerJob; machineId: string; customMachine: boolean }): void {
     setLibrary((current) => libraryForJob(current, next.job, next.machineId));
@@ -617,7 +630,10 @@ export function App() {
       });
       return;
     }
-    const plan = planSlices({ bounds: printMesh.bounds, profile });
+    const supports = clampFilamentSupports(filamentSupports, profile.nozzleDiameterMm);
+    setSlice((current) => ({ ...current, busy: true, error: null }));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    const plan = planFilamentSlice({ mesh: printMesh, profile, supports });
     setSlice({
       plan: { ...plan, note: withShrinkageNote(plan.note) },
       gcode: planToGcode(plan, profile),
@@ -628,7 +644,7 @@ export function App() {
     });
     if (!api || profile.kinematics !== 'FDM') return;
     try {
-      const result = await api.sliceMesh({ bytes: meshToStl(printMesh), profile });
+      const result = await api.sliceMesh({ bytes: meshToStl(printMesh), profile, supports });
       if (result.gcode) {
         const parsed = parseGcodeLayers(result.gcode);
         if (parsed.layers.length > 0) {
@@ -651,7 +667,13 @@ export function App() {
         busy: false,
         error: result.error,
         plan: current.plan
-          ? { ...current.plan, note: result.hint ? withShrinkageNote(result.hint) : current.plan.note }
+          ? {
+              ...current.plan,
+              note:
+                result.hint && !current.plan.note.includes(result.hint)
+                  ? `${current.plan.note} ${result.hint}`
+                  : current.plan.note,
+            }
           : current.plan,
       }));
     } catch (error) {
@@ -1040,7 +1062,13 @@ export function App() {
           slicing={slice.busy}
           sliceNote={
             simple && slice.plan
-              ? [plainSliceNote(job, slice.plan.layers.length), slice.error].filter((item) => item && item.length > 0).join(' ')
+              ? [
+                  plainSliceNote(job, slice.plan.layers.length),
+                  profile.kinematics === 'FDM' ? slice.plan.note : '',
+                  slice.error,
+                ]
+                  .filter((item) => item && item.length > 0)
+                  .join(' ')
               : [slice.plan?.note, slice.plan ? timeNote(profile, slice.plan) : '', slice.error]
                   .filter((item) => item && item.length > 0)
                   .join(' ')
@@ -1098,6 +1126,10 @@ export function App() {
           onResume={() => void onControlPrint('resume')}
           simple={simple}
           customMachine={customMachine}
+          filamentSupports={filamentSupports}
+          onFilamentSupports={(next) =>
+            setFilamentSupports(clampFilamentSupports(next, profile.nozzleDiameterMm))
+          }
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-[1.15]">

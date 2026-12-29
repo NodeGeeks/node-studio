@@ -307,30 +307,40 @@ function CameraFrame({ volume }: { volume: BuildVolumeMm }) {
   return null;
 }
 
-function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; through: number; kinematics: Kinematics }) {
-  const positions = useMemo(() => {
-    const points: number[] = [];
-    for (const layer of layers) {
-      if (layer.index > through) continue;
-      for (const loop of layer.loops) {
-        for (let index = 1; index < loop.length; index += 1) {
-          const start = loop[index - 1];
-          const end = loop[index];
-          if (!start || !end) continue;
-          const from = cadToThree(start.x, start.y, layer.zMm);
-          const to = cadToThree(end.x, end.y, layer.zMm);
-          points.push(from[0], from[1], from[2], to[0], to[1], to[2]);
-        }
+function loopSegments(layers: SliceLayer[], through: number, supports: boolean): Float32Array {
+  const points: number[] = [];
+  for (const layer of layers) {
+    if (layer.index > through) continue;
+    const loops = supports ? (layer.supportLoops ?? []) : layer.loops;
+    for (const loop of loops) {
+      for (let index = 1; index < loop.length; index += 1) {
+        const start = loop[index - 1];
+        const end = loop[index];
+        if (!start || !end) continue;
+        const from = cadToThree(start.x, start.y, layer.zMm);
+        const to = cadToThree(end.x, end.y, layer.zMm);
+        points.push(from[0], from[1], from[2], to[0], to[1], to[2]);
       }
     }
-    return new Float32Array(points);
-  }, [layers, through]);
+  }
+  return new Float32Array(points);
+}
+
+function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; through: number; kinematics: Kinematics }) {
+  const positions = useMemo(() => loopSegments(layers, through, false), [layers, through]);
+  const supportPositions = useMemo(() => loopSegments(layers, through, true), [layers, through]);
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return geo;
   }, [positions]);
+  const supportGeometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(supportPositions, 3));
+    return geo;
+  }, [supportPositions]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => supportGeometry.dispose(), [supportGeometry]);
   const thick = kinematics === 'CNC' || kinematics === 'LASER';
   const polylines = useMemo(() => {
     if (!thick) return [];
@@ -344,7 +354,7 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
     }
     return lines;
   }, [layers, thick, through]);
-  if (positions.length === 0) return null;
+  if (positions.length === 0 && supportPositions.length === 0) return null;
   const color = kinematics === 'LASER' ? '#ff6b4a' : '#d6ff4a';
   if (thick) {
     return (
@@ -356,10 +366,43 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
     );
   }
   return (
-    <lineSegments geometry={geometry}>
-      <lineBasicMaterial color={color} />
-    </lineSegments>
+    <group>
+      {positions.length > 0 ? (
+        <lineSegments geometry={geometry}>
+          <lineBasicMaterial color={color} />
+        </lineSegments>
+      ) : null}
+      {supportPositions.length > 0 ? (
+        <lineSegments geometry={supportGeometry}>
+          <lineBasicMaterial color="#5ec8ff" />
+        </lineSegments>
+      ) : null}
+    </group>
   );
+}
+
+function paintLoop(
+  context: CanvasRenderingContext2D,
+  loop: { x: number; y: number }[],
+  bed: { x: number; y: number },
+  width: number,
+  height: number,
+  color: string,
+  lineWidth = 1.4,
+): void {
+  if (loop.length < 2) return;
+  context.beginPath();
+  for (let index = 0; index < loop.length; index += 1) {
+    const point = loop[index];
+    if (!point) continue;
+    const px = ((point.x + bed.x / 2) / bed.x) * width;
+    const py = ((bed.y / 2 - point.y) / bed.y) * height;
+    if (index === 0) context.moveTo(px, py);
+    else context.lineTo(px, py);
+  }
+  context.strokeStyle = color;
+  context.lineWidth = lineWidth;
+  context.stroke();
 }
 
 function LayerPreview({
@@ -370,6 +413,7 @@ function LayerPreview({
   layerLabel,
   image,
   exposureTimeS,
+  layer,
 }: {
   mesh: CompiledMesh;
   zMm: number;
@@ -378,6 +422,7 @@ function LayerPreview({
   layerLabel: string;
   image: ResinLayerImage | null;
   exposureTimeS: number | null;
+  layer: SliceLayer | null;
 }) {
   const bitmap = useMemo(() => {
     if (image) return image;
@@ -406,7 +451,13 @@ function LayerPreview({
     if (!context) return;
     const pixels = new Uint8ClampedArray(bitmap.rgba);
     context.putImageData(new ImageData(pixels, bitmap.width, bitmap.height), 0, 0);
-  }, [bitmap]);
+    if (kinematics === 'FDM' && layer) {
+      for (const loop of layer.loops) paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, '#d6ff4a');
+      for (const loop of layer.supportLoops ?? []) {
+        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, '#5ec8ff', 2.8);
+      }
+    }
+  }, [bitmap, kinematics, layer, volume.x, volume.y]);
   return (
     <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[#3a342c] bg-[#1c1915]/95 p-2" data-layer-preview>
       <p className="text-xs text-[#f4efe6]">Layer preview</p>
@@ -419,7 +470,9 @@ function LayerPreview({
       <p className="mt-1 text-[10px] leading-snug text-[#b3a89a]">
         {image
           ? `Resin layer image. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
-          : 'Filled shape of this layer on the bed.'}
+          : kinematics === 'FDM'
+            ? 'Filled shape of this layer. Lime is the model. Cyan is filament support.'
+            : 'Filled shape of this layer on the bed.'}
       </p>
     </div>
   );
@@ -603,6 +656,13 @@ export function Viewport({
             ? `${selected.name} selected · ${selected.rotationZDeg}° · ${selected.uniformScale}×`
             : 'Click a model to select it'}
         </p>
+        {kinematics === 'FDM' && layers && layers.some((layer) => (layer.supportLoops?.length ?? 0) > 0) ? (
+          <p className="text-xs" data-support-legend>
+            <span className="text-[#d6ff4a]">Model toolpath</span>
+            {' · '}
+            <span className="text-[#5ec8ff]">Filament supports</span>
+          </p>
+        ) : null}
         {selected ? (
           <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-1" data-plate-tools>
             <button
@@ -786,6 +846,7 @@ export function Viewport({
           layerLabel={`Layer ${Math.min(layerThrough + 1, layers.length)} of ${layers.length}`}
           image={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)] ?? null}
           exposureTimeS={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)]?.exposureTimeS ?? null}
+          layer={layers[Math.min(layerThrough, layers.length - 1)] ?? null}
         />
       ) : null}
       {layers && layers.length > 0 ? (
