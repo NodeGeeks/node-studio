@@ -12,12 +12,15 @@ import {
   nodeGraphSchema,
   printerProfileSchema,
   antiAliasingLabel,
+  infillPatternLabel,
   isCamKinematics,
   isPrinterKinematics,
   resinLayerExposureS,
   resinLayerRole,
   resinShellFloorMm,
   shrinkageCompensation,
+  slicerInfillDensity,
+  slicerInfillPattern,
   visiblePrintSettings,
 } from './index.js';
 
@@ -157,6 +160,9 @@ describe('printerProfileSchema', () => {
     assert.equal(profile.resinDrainHoleDiameterMm, 3);
     assert.equal(profile.resinLatticeEnabled, false);
     assert.equal(profile.resinLatticeSpacingMm, 4);
+    assert.equal(profile.infillDensityPercent, 15);
+    assert.equal(profile.infillPattern, 'grid');
+    assert.equal(profile.infillCustomPattern, '');
     assert.equal(profile.materialShrinkagePercent, 0);
     assert.equal(profile.clearanceToleranceMm, 0.2);
     assert.equal(profile.toolDiameterMm, 3.175);
@@ -209,6 +215,7 @@ describe('printerProfileSchema', () => {
       transition: false,
       lift: false,
       antiAliasing: false,
+      infill: false,
     });
     assert.deepEqual(visiblePrintSettings('LASER'), visiblePrintSettings('CNC'));
     assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, laserMode: 'score' }).success, false);
@@ -240,6 +247,7 @@ describe('printerProfileSchema', () => {
       transition: false,
       lift: false,
       antiAliasing: false,
+      infill: true,
     });
     assert.deepEqual(visiblePrintSettings('MSLA'), {
       speed: false,
@@ -250,6 +258,7 @@ describe('printerProfileSchema', () => {
       transition: true,
       lift: true,
       antiAliasing: true,
+      infill: false,
     });
     const resin = printerProfileSchema.parse(mslaProfile);
     assert.equal(resinLayerRole(resin, 0), 'burn-in');
@@ -272,6 +281,18 @@ describe('printerProfileSchema', () => {
     assert.equal(floor.minXyMm, 0.035);
     assert.equal(floor.minZMm, 0.05);
     assert.equal(floor.minShellMm, 0.05);
+    assert.equal(infillPatternLabel('triHexagon'), 'Tri-Hexagon');
+    assert.equal(infillPatternLabel('cross3d'), 'Cross 3D');
+    assert.equal(slicerInfillDensity(15), '15%');
+    assert.equal(slicerInfillPattern('orca', { infillPattern: 'gyroid', infillCustomPattern: '' }), 'gyroid');
+    assert.equal(slicerInfillPattern('orca', { infillPattern: 'quarterCubic', infillCustomPattern: '' }), 'quartercubic');
+    assert.equal(slicerInfillPattern('prusa', { infillPattern: 'triangle', infillCustomPattern: '' }), 'triangles');
+    assert.equal(
+      slicerInfillPattern('orca', { infillPattern: 'custom', infillCustomPattern: 'lightning' }),
+      'lightning',
+    );
+    assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, infillDensityPercent: 101 }).success, false);
+    assert.equal(printerProfileSchema.safeParse({ ...fdmProfile, infillPattern: 'honeycomb' }).success, false);
     const matched = printerProfileSchema.parse({
       ...mslaProfile,
       burnInLayerCount: 1,

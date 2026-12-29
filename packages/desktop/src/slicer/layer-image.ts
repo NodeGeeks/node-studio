@@ -107,7 +107,7 @@ function vertexAt(mesh: CompiledMesh, index: number): Xy {
   };
 }
 
-function planeSegments(mesh: CompiledMesh, zMm: number): Array<[Xy, Xy]> {
+export function planeSegments(mesh: CompiledMesh, zMm: number): Array<[Xy, Xy]> {
   const segments: Array<[Xy, Xy]> = [];
   const indices = mesh.indices;
   for (let triangle = 0; triangle < indices.length; triangle += 3) {

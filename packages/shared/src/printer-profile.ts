@@ -42,9 +42,182 @@ const resinShellThicknessMm = z.number().finite().positive().min(0.01).max(20);
 const resinDrainHoleCount = z.number().int().min(0).max(16);
 const resinDrainHoleDiameterMm = z.number().finite().positive().min(0.1).max(20);
 const resinLatticeSpacingMm = z.number().finite().positive().min(0.5).max(50);
+const infillDensityPercent = z.number().finite().min(0).max(100);
+const infillCustomPattern = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]*$|^$/, 'Custom infill pattern uses letters, numbers, spaces, hyphens, or underscores');
 
 /** How the layer mask softens pixel edges. Off is a hard black-and-white mask. */
 export const antiAliasingSchema = z.enum(['off', 'smooth', 'sharpen', 'contrast']);
+
+/**
+ * Filament infill patterns. These names match the FDM picker.
+ * Resin jobs do not use this list.
+ */
+export const infillPatternSchema = z.enum([
+  'quarterCubic',
+  'gyroid',
+  'cubic',
+  'octet',
+  'triHexagon',
+  'concentric',
+  'cross',
+  'grid',
+  'cubicSubdivision',
+  'cross3d',
+  'triangle',
+  'custom',
+]);
+
+export type InfillPattern = z.infer<typeof infillPatternSchema>;
+
+export const infillPatternPresets: readonly Exclude<InfillPattern, 'custom'>[] = [
+  'quarterCubic',
+  'gyroid',
+  'cubic',
+  'octet',
+  'triHexagon',
+  'concentric',
+  'cross',
+  'grid',
+  'cubicSubdivision',
+  'cross3d',
+  'triangle',
+];
+
+/** User-facing name for a filament infill pattern. */
+export function infillPatternLabel(pattern: InfillPattern): string {
+  if (pattern === 'quarterCubic') return 'Quarter Cubic';
+  if (pattern === 'gyroid') return 'Gyroid';
+  if (pattern === 'cubic') return 'Cubic';
+  if (pattern === 'octet') return 'Octet';
+  if (pattern === 'triHexagon') return 'Tri-Hexagon';
+  if (pattern === 'concentric') return 'Concentric';
+  if (pattern === 'cross') return 'Cross';
+  if (pattern === 'grid') return 'Grid';
+  if (pattern === 'cubicSubdivision') return 'Cubic Subdivision';
+  if (pattern === 'cross3d') return 'Cross 3D';
+  if (pattern === 'triangle') return 'Triangle';
+  return 'Custom';
+}
+
+const orcaInfillPattern: Record<Exclude<InfillPattern, 'custom'>, string> = {
+  quarterCubic: 'quartercubic',
+  gyroid: 'gyroid',
+  cubic: 'cubic',
+  octet: 'octagramspiral',
+  triHexagon: 'tri-hexagon',
+  concentric: 'concentric',
+  cross: 'crosshatch',
+  grid: 'grid',
+  cubicSubdivision: 'adaptivecubic',
+  cross3d: '3dhoneycomb',
+  triangle: 'triangles',
+};
+
+const prusaInfillPattern: Record<Exclude<InfillPattern, 'custom'>, string> = {
+  quarterCubic: 'cubic',
+  gyroid: 'gyroid',
+  cubic: 'cubic',
+  octet: 'octagramspiral',
+  triHexagon: 'triangles',
+  concentric: 'concentric',
+  cross: 'rectilinear',
+  grid: 'grid',
+  cubicSubdivision: 'adaptivecubic',
+  cross3d: '3dhoneycomb',
+  triangle: 'triangles',
+};
+
+const orcaPatternNames = new Set([
+  'rectilinear',
+  'alignedrectilinear',
+  'zigzag',
+  'crosszag',
+  'lockedzag',
+  'line',
+  'grid',
+  'triangles',
+  'tri-hexagon',
+  'cubic',
+  'adaptivecubic',
+  'quartercubic',
+  'supportcubic',
+  'lightning',
+  'honeycomb',
+  '3dhoneycomb',
+  'lateral-honeycomb',
+  'lateral-lattice',
+  'crosshatch',
+  'tpmsd',
+  'tpmsfk',
+  'gyroid',
+  'concentric',
+  'hilbertcurve',
+  'archimedeanchords',
+  'octagramspiral',
+]);
+
+const prusaPatternNames = new Set([
+  'rectilinear',
+  'alignedrectilinear',
+  'grid',
+  'triangles',
+  'stars',
+  'cubic',
+  'line',
+  'concentric',
+  'honeycomb',
+  '3dhoneycomb',
+  'gyroid',
+  'hilbertcurve',
+  'archimedeanchords',
+  'octagramspiral',
+  'adaptivecubic',
+  'supportcubic',
+  'lightning',
+  'zigzag',
+]);
+
+function slicerToken(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s_]+/g, '');
+}
+
+function customSlicerPattern(kind: 'orca' | 'prusa', custom: string): string {
+  const token = slicerToken(custom);
+  const dashed = custom.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  const names = kind === 'orca' ? orcaPatternNames : prusaPatternNames;
+  if (names.has(token)) return token;
+  if (names.has(dashed)) return dashed;
+  for (const preset of infillPatternPresets) {
+    if (slicerToken(infillPatternLabel(preset)) === token || slicerToken(preset) === token) {
+      return kind === 'orca' ? orcaInfillPattern[preset] : prusaInfillPattern[preset];
+    }
+  }
+  return dashed.length > 0 ? dashed : 'grid';
+}
+
+/**
+ * Pattern name passed to OrcaSlicer or PrusaSlicer.
+ * Custom uses the typed name, mapped onto a known slicer value when it matches a preset.
+ */
+export function slicerInfillPattern(
+  kind: 'orca' | 'prusa',
+  profile: { infillPattern: InfillPattern; infillCustomPattern: string },
+): string {
+  if (profile.infillPattern !== 'custom') {
+    return kind === 'orca' ? orcaInfillPattern[profile.infillPattern] : prusaInfillPattern[profile.infillPattern];
+  }
+  return customSlicerPattern(kind, profile.infillCustomPattern);
+}
+
+/** Density string for a slicer CLI flag, such as `15%`. */
+export function slicerInfillDensity(percent: number): string {
+  const clamped = Math.min(100, Math.max(0, percent));
+  return `${Math.round(clamped * 10) / 10}%`;
+}
 
 /**
  * Uniform scale applied at slice and export so a part that shrinks by
@@ -69,6 +242,9 @@ export function defaultPrintSettings(): {
   liftHeightMm: number;
   liftSpeedMmS: number;
   antiAliasing: AntiAliasing;
+  infillDensityPercent: number;
+  infillPattern: InfillPattern;
+  infillCustomPattern: string;
 } {
   return {
     printSpeedMmS: 60,
@@ -81,6 +257,9 @@ export function defaultPrintSettings(): {
     liftHeightMm: 6,
     liftSpeedMmS: 2,
     antiAliasing: 'off',
+    infillDensityPercent: 15,
+    infillPattern: 'grid',
+    infillCustomPattern: '',
   };
 }
 
@@ -174,6 +353,7 @@ export function visiblePrintSettings(kinematics: Kinematics): {
   transition: boolean;
   lift: boolean;
   antiAliasing: boolean;
+  infill: boolean;
 } {
   if (kinematics === 'MSLA') {
     return {
@@ -185,6 +365,7 @@ export function visiblePrintSettings(kinematics: Kinematics): {
       transition: true,
       lift: true,
       antiAliasing: true,
+      infill: false,
     };
   }
   if (kinematics === 'FDM') {
@@ -197,6 +378,7 @@ export function visiblePrintSettings(kinematics: Kinematics): {
       transition: false,
       lift: false,
       antiAliasing: false,
+      infill: true,
     };
   }
   return {
@@ -208,6 +390,7 @@ export function visiblePrintSettings(kinematics: Kinematics): {
     transition: false,
     lift: false,
     antiAliasing: false,
+    infill: false,
   };
 }
 
@@ -285,6 +468,9 @@ export function defaultAxisDrives(): AxisDrives {
  * shell, drain holes use `resinDrainHoleCount` and `resinDrainHoleDiameterMm`,
  * and `resinLatticeEnabled` fills the cavity with a resin strut lattice.
  * Those walls follow the XY pixel and the layer height, not the nozzle.
+ * Filament infill (`infillDensityPercent`, `infillPattern`, `infillCustomPattern`)
+ * defaults when an older profile omits them. Resin, mill, and laser jobs do
+ * not slice with those fields.
  * Mill fields (`toolDiameterMm`, `stepdownMm`, feed, plunge, safe Z, depth)
  * and laser fields (`laserPowerS`, `laserSpeedMmMin`, `laserMode`, `laserPasses`)
  * default when an older profile omits them. They are unused on FDM and MSLA.
@@ -319,6 +505,9 @@ export const printerProfileSchema = z
     resinDrainHoleDiameterMm: resinDrainHoleDiameterMm.default(3),
     resinLatticeEnabled: z.boolean().default(false),
     resinLatticeSpacingMm: resinLatticeSpacingMm.default(4),
+    infillDensityPercent: infillDensityPercent.default(15),
+    infillPattern: infillPatternSchema.default('grid'),
+    infillCustomPattern: infillCustomPattern.default(''),
     toolDiameterMm: toolDiameterMm.default(3.175),
     stepdownMm: stepdownMm.default(1),
     millFeedMmMin: millFeedMmMin.default(800),

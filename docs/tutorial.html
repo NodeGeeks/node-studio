@@ -94,10 +94,13 @@
             <strong>Filament.</strong> The left panel is Printer. Pick a
             brand such as Bambu Lab or Prusa, then the model. A P1S bed is
             256 × 256 × 256 mm. Slice is the main button. Export G-code
-            writes the print file. Connect a printer is optional. Filament
-            supports can be turned on. Style is Grid, Snug, or Tree. Spacing,
-            overhang, and thickness follow the nozzle. After Slice, cyan
-            support lines sit apart from the lime model toolpath.
+            writes the print file. Connect a printer is optional. Set
+            filament infill density and pick a pattern such as Gyroid, Grid,
+            or Cubic, or type a custom pattern. Filament supports can be
+            turned on. Style is Grid, Snug, or Tree. Spacing, overhang, and
+            thickness follow the nozzle. After Slice, the layer preview
+            draws that infill, and cyan support lines sit apart from the
+            lime model toolpath.
           </p>
           <p>
             <strong>Resin.</strong> The left panel is Printer. Pick a brand
@@ -156,12 +159,15 @@
           <h3>Slice, or generate a path</h3>
           <p>
             On a resin job, click Generate supports, then Slice. On a
-            filament job you can turn supports on, pick a style, and set
-            spacing before you slice. On a mill or laser job, click Generate
-            path. The preview draws on the bed. On resin, Hollow can leave a
-            shell. Drain holes and a lattice show in the layer preview and
-            in the SL1 file when those are on. Then export the file that
-            machine reads, or send the print if a printer is connected.
+            filament job you can set infill density and pattern, and you can
+            turn supports on, pick a style, and set spacing before you slice.
+            On a mill or laser job, click Generate path. The preview draws on
+            the bed. On filament, the layer preview shows the walls and the
+            infill for the density and pattern you picked. On resin, Hollow
+            can leave a shell. Drain holes and a lattice show in the layer
+            preview and in the SL1 file when those are on. Then export the
+            file that machine reads, or send the print if a printer is
+            connected.
           </p>
         </li>
       </ol>
@@ -180,8 +186,8 @@
         <h2>Show advanced</h2>
         <p>
           Show advanced restores the full window: every machine, axis drives,
-          saved profiles, shrinkage, the node graph, printer protocols, and
-          optional account sign-in. Custom machines stay possible, including
+          saved profiles, shrinkage, filament infill, filament supports, the node graph, printer
+          protocols, and optional account sign-in. Custom machines stay possible, including
           a 1500 mm Z ball-screw gantry and a belt, lead screw, or ball screw
           with pitch on each axis. Filament and resin stay separate. Resin
           does not use a nozzle or filament wall rules.

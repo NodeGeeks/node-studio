@@ -1,6 +1,8 @@
-import type { AntiAliasing, AxisMotion, Kinematics, LaserMode, PrinterProfile } from '@nodestudio/shared';
+import type { AntiAliasing, AxisMotion, InfillPattern, Kinematics, LaserMode, PrinterProfile } from '@nodestudio/shared';
 import {
   antiAliasingLabel,
+  infillPatternLabel,
+  infillPatternPresets,
   isCamKinematics,
   printerProfileSchema,
   resinShellFloorMm,
@@ -281,6 +283,63 @@ function ResinHollowFields({
   );
 }
 
+function InfillFields({
+  profile,
+  commit,
+}: {
+  profile: PrinterProfile;
+  commit: (next: PrinterProfile) => void;
+}) {
+  return (
+    <div className="space-y-2" data-infill-settings>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Infill</h3>
+      <Field
+        label="Infill density"
+        unit="%"
+        min={0}
+        max={100}
+        step={1}
+        value={profile.infillDensityPercent}
+        onChange={(infillDensityPercent) => commit({ ...profile, infillDensityPercent })}
+      />
+      <label className="block">
+        <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Infill pattern</span>
+        <select
+          className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
+          aria-label="Infill pattern"
+          value={profile.infillPattern}
+          onChange={(event) => {
+            const infillPattern = event.target.value as InfillPattern;
+            commit({ ...profile, infillPattern });
+          }}
+        >
+          {infillPatternPresets.map((pattern) => (
+            <option key={pattern} value={pattern}>
+              {infillPatternLabel(pattern)}
+            </option>
+          ))}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      {profile.infillPattern === 'custom' ? (
+        <label className="block">
+          <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Custom pattern</span>
+          <input
+            className="w-full rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-sm text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
+            aria-label="Custom infill pattern"
+            value={profile.infillCustomPattern}
+            maxLength={40}
+            onChange={(event) => commit({ ...profile, infillCustomPattern: event.target.value })}
+          />
+        </label>
+      ) : null}
+      <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
+        Density and pattern stay on this filament printer. Slice draws the infill in the layer preview.
+      </p>
+    </div>
+  );
+}
+
 function axisSummary(profile: PrinterProfile): string {
   return (['x', 'y', 'z'] as const)
     .map((axis) => {
@@ -524,6 +583,7 @@ export function PrinterPanel({
           />
         )}
         {resin ? <ResinHollowFields profile={profile} commit={commit} /> : null}
+        {profile.kinematics === 'FDM' ? <InfillFields profile={profile} commit={commit} /> : null}
         {mill ? (
           <div className="space-y-2" data-mill-settings>
             <Field
@@ -793,6 +853,7 @@ export function PrinterPanel({
           onChange={(nozzleDiameterMm) => commit({ ...profile, nozzleDiameterMm })}
         />
       )}
+      {profile.kinematics === 'FDM' ? <InfillFields profile={profile} commit={commit} /> : null}
       {mill ? (
         <div className="space-y-2" data-mill-settings>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Mill</h3>
@@ -1039,7 +1100,7 @@ export function PrinterPanel({
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
           {resin
             ? 'Burn-in layers stay at the burn-in exposure. Transition layers fade to the normal exposure. Lift height and lift speed are added to the time estimate.'
-            : 'Speed and heat are saved with this printer. Resin exposure stays on the MSLA profile.'}
+            : 'Speed, heat, and infill are saved with this printer. Resin exposure stays on the MSLA profile.'}
         </p>
       </div>
       )}
