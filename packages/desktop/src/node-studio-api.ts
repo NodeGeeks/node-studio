@@ -85,6 +85,13 @@ export interface ExportSliceRequest {
 export interface SliceMeshRequest {
   bytes: Uint8Array;
   profile: PrinterProfile;
+  supports?: {
+    enabled: boolean;
+    style: 'grid' | 'snug' | 'tree';
+    spacingMm: number;
+    overhangDeg: number;
+    thicknessMm: number;
+  };
 }
 
 export interface SliceMeshResult {

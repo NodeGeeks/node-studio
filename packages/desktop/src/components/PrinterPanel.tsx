@@ -11,6 +11,12 @@ import type { PrinterMonitorState } from '../printer/moonraker';
 import type { DiscoveredPrinter } from '../printer/types';
 import { featureFloor } from '../geometry/process-rules';
 import {
+  clampFilamentSupports,
+  filamentSupportStyles,
+  type FilamentSupportSettings,
+  type FilamentSupportStyle,
+} from '../slicer/filament-supports';
+import {
   activeProfile,
   duplicateActive,
   removeProfile,
@@ -71,6 +77,115 @@ function motionLabel(motion: AxisMotion): string {
   return motionOptions.find((option) => option.id === motion)?.label ?? motion;
 }
 
+function styleLabel(style: FilamentSupportStyle): string {
+  if (style === 'snug') return 'Snug';
+  if (style === 'tree') return 'Tree';
+  return 'Grid';
+}
+
+function FilamentSupports({
+  profile,
+  settings,
+  onChange,
+}: {
+  profile: PrinterProfile;
+  settings: FilamentSupportSettings;
+  onChange: (settings: FilamentSupportSettings) => void;
+}) {
+  function commit(next: FilamentSupportSettings): void {
+    onChange(clampFilamentSupports(next, profile.nozzleDiameterMm));
+  }
+  return (
+    <div className="space-y-2" data-filament-supports>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ns-muted)]">Filament supports</h3>
+      <label className="flex items-center gap-2 text-sm text-[var(--ns-text)]">
+        <input
+          type="checkbox"
+          checked={settings.enabled}
+          aria-label="Filament supports"
+          data-support-enabled
+          onChange={(event) => commit({ ...settings, enabled: event.target.checked })}
+        />
+        Supports
+      </label>
+      {settings.enabled ? (
+        <>
+          <div>
+            <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Style</span>
+            <div className="flex flex-wrap gap-1" data-support-style>
+              {filamentSupportStyles.map((style) => (
+                <button
+                  key={style}
+                  type="button"
+                  aria-label={`Support style ${styleLabel(style)}`}
+                  aria-pressed={settings.style === style}
+                  data-support-style-option={style}
+                  className={`rounded border px-2 py-1 text-xs ${
+                    settings.style === style
+                      ? 'border-[var(--ns-brass)] bg-[var(--ns-accent)] text-[var(--ns-brass)]'
+                      : 'border-[var(--ns-line)] text-[var(--ns-text)] hover:border-[var(--ns-brass)]'
+                  }`}
+                  onClick={() => commit({ ...settings, style })}
+                >
+                  {styleLabel(style)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <label className="block min-w-0">
+              <span className="mb-1 flex items-baseline justify-between text-xs tracking-wide text-[var(--ns-muted)]">
+                <span className="uppercase">Spacing</span>
+                <span>mm</span>
+              </span>
+              <input
+                className="w-full min-w-0 rounded border border-[var(--ns-line)] bg-[var(--ns-bg)] px-2 py-1.5 text-[var(--ns-text)] outline-none focus:border-[var(--ns-brass)]"
+                type="number"
+                min={Math.max(profile.nozzleDiameterMm, 0.4)}
+                max={20}
+                step={0.1}
+                value={settings.spacingMm}
+                aria-label="Support spacing"
+                data-support-spacing
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) commit({ ...settings, spacingMm: next });
+                }}
+              />
+            </label>
+            <Field
+              label="Thickness"
+              unit="mm"
+              min={profile.nozzleDiameterMm}
+              max={profile.nozzleDiameterMm * 3}
+              step={0.05}
+              value={settings.thicknessMm}
+              onChange={(thicknessMm) => commit({ ...settings, thicknessMm })}
+            />
+          </div>
+          <Field
+            label="Overhang"
+            unit="°"
+            min={0}
+            max={90}
+            step={1}
+            value={settings.overhangDeg}
+            onChange={(overhangDeg) => commit({ ...settings, overhangDeg })}
+          />
+          <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
+            Thickness follows the {profile.nozzleDiameterMm} mm nozzle. Overhang is degrees from vertical, the same
+            angle the overhang view uses. These supports are filament beads, not resin tips.
+          </p>
+        </>
+      ) : (
+        <p className="text-xs leading-relaxed text-[var(--ns-muted)]">
+          Turn supports on for overhangs. Spacing, style, thickness, and the overhang angle appear after that.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function axisSummary(profile: PrinterProfile): string {
   return (['x', 'y', 'z'] as const)
     .map((axis) => {
@@ -106,6 +221,8 @@ export function PrinterPanel({
   onResume,
   simple = false,
   customMachine = false,
+  filamentSupports,
+  onFilamentSupports,
 }: {
   library: ProfileLibrary;
   onLibrary: (library: ProfileLibrary) => void;
@@ -131,6 +248,8 @@ export function PrinterPanel({
   onResume: () => void;
   simple?: boolean;
   customMachine?: boolean;
+  filamentSupports: FilamentSupportSettings;
+  onFilamentSupports: (settings: FilamentSupportSettings) => void;
 }) {
   const profile = activeProfile(library);
   const floor = featureFloor(profile);
@@ -196,6 +315,9 @@ export function PrinterPanel({
                   : 'Slice the model, then export G-code or send the print.'}
           </p>
         )}
+        {profile.kinematics === 'FDM' ? (
+          <FilamentSupports profile={profile} settings={filamentSupports} onChange={onFilamentSupports} />
+        ) : null}
         {customMachine ? (
           <div className="grid min-w-0 grid-cols-3 gap-2">
             <Field
@@ -394,6 +516,9 @@ export function PrinterPanel({
         <p className="text-xs leading-relaxed text-[var(--ns-muted)]" data-slicer-hint>
           {sliceNote}
         </p>
+      ) : null}
+      {profile.kinematics === 'FDM' ? (
+        <FilamentSupports profile={profile} settings={filamentSupports} onChange={onFilamentSupports} />
       ) : null}
       <label className="block">
         <span className="mb-1 block text-xs uppercase tracking-wide text-[var(--ns-muted)]">Saved profiles</span>

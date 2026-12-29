@@ -98,6 +98,23 @@ describe('slice plan', () => {
     assert.equal(parsed.layers[1]?.zMm, 0.4);
     assert.equal(parsed.source, 'gcode');
   });
+
+  it('labels slicer support moves apart from the model toolpath', () => {
+    const parsed = parseGcodeLayers(`
+      G90
+      ;LAYER:0
+      ;TYPE:Perimeter
+      G0 Z0.2
+      G1 X10 Y0 E0.1
+      G1 X10 Y4 E0.2
+      ;TYPE:Support material
+      G0 X0 Y0
+      G1 X2 Y0 E0.3
+      G1 X2 Y2 E0.4
+    `);
+    assert.equal(parsed.layers[0]?.loops.length, 1);
+    assert.equal(parsed.layers[0]?.supportLoops?.length, 1);
+  });
 });
 
 describe('slicer sidecar', () => {
@@ -115,6 +132,7 @@ describe('slicer sidecar', () => {
     });
     assert.ok(args.includes('--export-gcode'));
     assert.ok(args.includes('--nozzle-diameter'));
+    assert.ok(args.includes('--no-support-material'));
     assert.equal(args.at(-1), '/tmp/part.stl');
     const orca = slicerArguments({
       kind: 'orca',

@@ -11,7 +11,14 @@ import { sampleCatalog, type SampleKind } from '../plate/samples';
 import { maskPreviewRgba, rasterizeLayer } from '../slicer/layer-image';
 import type { ResinLayerImage } from '../slicer/resin-slice';
 import type { SliceLayer } from '../slicer/slice-plan';
-import { layerBedRgb, layerBedStroke, windowBackground } from '../theme';
+import {
+  layerBedRgb,
+  layerBedStroke,
+  modelToolpathColor,
+  supportToolpathColor,
+  windowBackground,
+  type ResolvedTheme,
+} from '../theme';
 import { useResolvedTheme } from '../theme-dom';
 import { PrintBed } from './PrintBed';
 
@@ -97,6 +104,7 @@ function ModelView({
   faded,
   heatmap,
   profile,
+  theme,
   onSelect,
   onMove,
   onOpenMenu,
@@ -107,6 +115,7 @@ function ModelView({
   faded: boolean;
   heatmap: HeatmapMode;
   profile: PrinterProfile;
+  theme: ResolvedTheme;
   onSelect: (id: string) => void;
   onMove: (id: string, offset: PlateOffset) => void;
   onOpenMenu: (id: string, clientX: number, clientY: number) => void;
@@ -238,11 +247,11 @@ function ModelView({
             opacity={faded ? 0.35 : 1}
           />
         )}
-        {selected ? <Edges color="#d6ff4a" threshold={20} /> : null}
+        {selected ? <Edges color={modelToolpathColor(theme)} threshold={20} /> : null}
       </mesh>
       {selected ? (
         <lineSegments geometry={outline}>
-          <lineBasicMaterial color="#d6ff4a" />
+          <lineBasicMaterial color={modelToolpathColor(theme)} />
         </lineSegments>
       ) : null}
     </group>
@@ -309,30 +318,50 @@ function CameraFrame({ volume }: { volume: BuildVolumeMm }) {
   return null;
 }
 
-function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; through: number; kinematics: Kinematics }) {
-  const positions = useMemo(() => {
-    const points: number[] = [];
-    for (const layer of layers) {
-      if (layer.index > through) continue;
-      for (const loop of layer.loops) {
-        for (let index = 1; index < loop.length; index += 1) {
-          const start = loop[index - 1];
-          const end = loop[index];
-          if (!start || !end) continue;
-          const from = cadToThree(start.x, start.y, layer.zMm);
-          const to = cadToThree(end.x, end.y, layer.zMm);
-          points.push(from[0], from[1], from[2], to[0], to[1], to[2]);
-        }
+function loopSegments(layers: SliceLayer[], through: number, supports: boolean): Float32Array {
+  const points: number[] = [];
+  for (const layer of layers) {
+    if (layer.index > through) continue;
+    const loops = supports ? (layer.supportLoops ?? []) : layer.loops;
+    for (const loop of loops) {
+      for (let index = 1; index < loop.length; index += 1) {
+        const start = loop[index - 1];
+        const end = loop[index];
+        if (!start || !end) continue;
+        const from = cadToThree(start.x, start.y, layer.zMm);
+        const to = cadToThree(end.x, end.y, layer.zMm);
+        points.push(from[0], from[1], from[2], to[0], to[1], to[2]);
       }
     }
-    return new Float32Array(points);
-  }, [layers, through]);
+  }
+  return new Float32Array(points);
+}
+
+function Toolpaths({
+  layers,
+  through,
+  kinematics,
+  theme,
+}: {
+  layers: SliceLayer[];
+  through: number;
+  kinematics: Kinematics;
+  theme: ResolvedTheme;
+}) {
+  const positions = useMemo(() => loopSegments(layers, through, false), [layers, through]);
+  const supportPositions = useMemo(() => loopSegments(layers, through, true), [layers, through]);
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return geo;
   }, [positions]);
+  const supportGeometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(supportPositions, 3));
+    return geo;
+  }, [supportPositions]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => supportGeometry.dispose(), [supportGeometry]);
   const thick = kinematics === 'CNC' || kinematics === 'LASER';
   const polylines = useMemo(() => {
     if (!thick) return [];
@@ -346,8 +375,8 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
     }
     return lines;
   }, [layers, thick, through]);
-  if (positions.length === 0) return null;
-  const color = kinematics === 'LASER' ? '#ff6b4a' : '#d6ff4a';
+  if (positions.length === 0 && supportPositions.length === 0) return null;
+  const color = modelToolpathColor(theme, kinematics);
   if (thick) {
     return (
       <group>
@@ -358,10 +387,43 @@ function Toolpaths({ layers, through, kinematics }: { layers: SliceLayer[]; thro
     );
   }
   return (
-    <lineSegments geometry={geometry}>
-      <lineBasicMaterial color={color} />
-    </lineSegments>
+    <group>
+      {positions.length > 0 ? (
+        <lineSegments geometry={geometry}>
+          <lineBasicMaterial color={color} />
+        </lineSegments>
+      ) : null}
+      {supportPositions.length > 0 ? (
+        <lineSegments geometry={supportGeometry}>
+          <lineBasicMaterial color={supportToolpathColor(theme)} />
+        </lineSegments>
+      ) : null}
+    </group>
   );
+}
+
+function paintLoop(
+  context: CanvasRenderingContext2D,
+  loop: { x: number; y: number }[],
+  bed: { x: number; y: number },
+  width: number,
+  height: number,
+  color: string,
+  lineWidth = 1.4,
+): void {
+  if (loop.length < 2) return;
+  context.beginPath();
+  for (let index = 0; index < loop.length; index += 1) {
+    const point = loop[index];
+    if (!point) continue;
+    const px = ((point.x + bed.x / 2) / bed.x) * width;
+    const py = ((bed.y / 2 - point.y) / bed.y) * height;
+    if (index === 0) context.moveTo(px, py);
+    else context.lineTo(px, py);
+  }
+  context.strokeStyle = color;
+  context.lineWidth = lineWidth;
+  context.stroke();
 }
 
 function LayerPreview({
@@ -372,6 +434,7 @@ function LayerPreview({
   layerLabel,
   image,
   exposureTimeS,
+  layer,
 }: {
   mesh: CompiledMesh;
   zMm: number;
@@ -380,6 +443,7 @@ function LayerPreview({
   layerLabel: string;
   image: ResinLayerImage | null;
   exposureTimeS: number | null;
+  layer: SliceLayer | null;
 }) {
   const theme = useResolvedTheme();
   const fill =
@@ -419,7 +483,15 @@ function LayerPreview({
     if (!context) return;
     const pixels = new Uint8ClampedArray(bitmap.rgba);
     context.putImageData(new ImageData(pixels, bitmap.width, bitmap.height), 0, 0);
-  }, [bitmap]);
+    if (kinematics === 'FDM' && layer) {
+      for (const loop of layer.loops) {
+        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, modelToolpathColor(theme));
+      }
+      for (const loop of layer.supportLoops ?? []) {
+        paintLoop(context, loop, { x: volume.x, y: volume.y }, bitmap.width, bitmap.height, supportToolpathColor(theme), 2.8);
+      }
+    }
+  }, [bitmap, kinematics, layer, theme, volume.x, volume.y]);
   return (
     <div className="absolute bottom-4 right-3 z-10 w-48 rounded border border-[var(--ns-line)] bg-[var(--ns-panel)]/95 p-2" data-layer-preview>
       <p className="text-xs text-[var(--ns-text)]">Layer preview</p>
@@ -432,7 +504,9 @@ function LayerPreview({
       <p className="mt-1 text-[10px] leading-snug text-[var(--ns-muted)]">
         {image
           ? `Resin layer image. ${resinLayerRoleLabel(image.role)} exposure ${image.exposureTimeS} s. Anti-aliasing ${antiAliasingLabel(image.antiAliasing)}.`
-          : 'Filled shape of this layer on the bed.'}
+          : kinematics === 'FDM'
+            ? 'Filled shape of this layer. Lime is the model. Cyan is filament support.'
+            : 'Filled shape of this layer on the bed.'}
       </p>
     </div>
   );
@@ -600,10 +674,11 @@ export function Viewport({
             }}
             heatmap={heatmap}
             profile={profile}
+            theme={theme}
           />
         ))}
         {(kinematics === 'FDM' || kinematics === 'CNC' || kinematics === 'LASER') && layers && layers.length > 0 ? (
-          <Toolpaths layers={layers} through={layerThrough} kinematics={kinematics} />
+          <Toolpaths layers={layers} through={layerThrough} kinematics={kinematics} theme={theme} />
         ) : null}
         <OrbitControls makeDefault enableDamping minDistance={8} maxDistance={4000} />
         <CameraFrame volume={volume} />
@@ -618,6 +693,13 @@ export function Viewport({
             ? `${selected.name} selected · ${selected.rotationZDeg}° · ${selected.uniformScale}×`
             : 'Click a model to select it'}
         </p>
+        {kinematics === 'FDM' && layers && layers.some((layer) => (layer.supportLoops?.length ?? 0) > 0) ? (
+          <p className="text-xs" data-support-legend>
+            <span className="text-[var(--ns-lime)]">Model toolpath</span>
+            {' · '}
+            <span className="text-[var(--ns-cyan)]">Filament supports</span>
+          </p>
+        ) : null}
         {selected ? (
           <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-1" data-plate-tools>
             <button
@@ -801,6 +883,7 @@ export function Viewport({
           layerLabel={`Layer ${Math.min(layerThrough + 1, layers.length)} of ${layers.length}`}
           image={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)] ?? null}
           exposureTimeS={resinLayers?.[Math.min(layerThrough, resinLayers.length - 1)]?.exposureTimeS ?? null}
+          layer={layers[Math.min(layerThrough, layers.length - 1)] ?? null}
         />
       ) : null}
       {layers && layers.length > 0 ? (

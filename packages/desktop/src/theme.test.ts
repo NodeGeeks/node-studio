@@ -4,8 +4,10 @@ import { parseMachineState, seedMachineState, serializeMachineState } from './ma
 import {
   layerBedRgb,
   linuxPrefersDark,
+  modelToolpathColor,
   parseThemeChoice,
   resolveTheme,
+  supportToolpathColor,
   windowBackground,
 } from './theme.js';
 
@@ -35,6 +37,8 @@ describe('theme choice', () => {
     assert.equal(windowBackground('light'), '#f6f1e8');
     assert.deepEqual(layerBedRgb('dark'), { r: 20, g: 18, b: 15 });
     assert.notDeepEqual(layerBedRgb('light'), layerBedRgb('dark'));
+    assert.notEqual(modelToolpathColor('light'), modelToolpathColor('dark'));
+    assert.notEqual(supportToolpathColor('light'), supportToolpathColor('dark'));
   });
 
   it('reads a Linux color-scheme or dark GTK theme', () => {

@@ -13,6 +13,7 @@ html[data-resolved-theme='dark'] {
   --ns-bubble: #241f1a;
   --ns-error: #e07a5f;
   --ns-lime: #d6ff4a;
+  --ns-cyan: #5ec8ff;
   --ns-msla-bg: #1a333c;
   --ns-cnc-bg: #243326;
   --ns-laser-bg: #332428;
@@ -34,6 +35,7 @@ html[data-resolved-theme='light'] {
   --ns-bubble: #efe8dc;
   --ns-error: #b42318;
   --ns-lime: #3f5c00;
+  --ns-cyan: #0b6a86;
   --ns-msla-bg: #d5eef2;
   --ns-cnc-bg: #dcead6;
   --ns-laser-bg: #f3ddd8;

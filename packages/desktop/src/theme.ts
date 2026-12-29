@@ -28,6 +28,15 @@ export function layerBedStroke(resolved: ResolvedTheme): { r: number; g: number;
   return resolved === 'light' ? { r: 140, g: 120, b: 90 } : { r: 90, g: 78, b: 58 };
 }
 
+export function modelToolpathColor(resolved: ResolvedTheme, kinematics?: string): string {
+  if (kinematics === 'LASER') return resolved === 'light' ? '#9a4034' : '#ff6b4a';
+  return resolved === 'light' ? '#3f5c00' : '#d6ff4a';
+}
+
+export function supportToolpathColor(resolved: ResolvedTheme): string {
+  return resolved === 'light' ? '#0b6a86' : '#5ec8ff';
+}
+
 export function themeChoiceLabel(choice: ThemeChoice): string {
   if (choice === 'light') return 'Light';
   if (choice === 'dark') return 'Dark';
