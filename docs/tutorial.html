@@ -20,6 +20,7 @@
         <nav>
           <a href="index.html">Showcase</a>
           <a href="tutorial.html" aria-current="page">Tutorial</a>
+          <a href="terms.html">Terms</a>
           <a href="https://github.com/NodeGeeks/node-studio">GitHub</a>
         </nav>
       </div>
@@ -29,10 +30,10 @@
         <p class="kicker">Tutorial</p>
         <h1>Open the app, pick the job, finish one part.</h1>
         <p class="lede">
-          This is the first path. Download NodeStudio, open the window, choose
-          Print, Mill, or Laser, then pick the brand and the model, then slice
-          or generate a path. You do not clone a repository, and you do not
-          type commands. The assistant is Meshy.
+          This is the first path. Download NodeStudio, open the window, agree
+          to the terms of use, choose Print, Mill, or Laser, then pick the
+          brand and the model, then slice or generate a path. You do not clone
+          a repository, and you do not type commands. The assistant is Meshy.
         </p>
       </section>
 
@@ -74,9 +75,14 @@
             Linux, mark the AppImage executable and open it.
           </p>
           <p>
-            The window title is NodeStudio. The first time, it asks which job
-            you want. Later launches remember that choice. Theme is on that
-            first screen: Light, Dark, or System default.
+            The window title is NodeStudio. The first launch asks you to agree
+            to the <a href="terms.html">terms of use</a>. Agree stays off until
+            the checkbox is checked. Decline closes the app. After you agree,
+            it asks which job you want. Later launches remember that choice
+            and skip the terms screen unless the terms version changed. Theme
+            is on those first screens: Light, Dark, or System default. About
+            shows the same terms, the Grok disclaimer, and the accepted terms
+            version.
           </p>
         </li>
 
@@ -199,6 +205,23 @@
       </section>
 
       <section>
+        <h2>Terms of use</h2>
+        <p>
+          NodeStudio is provided as-is, with no warranty. You follow local,
+          state, and federal law. You are responsible for safe use of filament
+          printers, resin printers, CNC mills, and lasers, including materials,
+          ventilation, and machine setup. Filament uses a nozzle. Resin uses a
+          vat and has no nozzle. Meshy suggestions are not professional advice.
+          Read the <a href="terms.html">terms of use</a>.
+        </p>
+        <p>
+          Most of NodeStudio was developed with Grok. Grok helped write and
+          revise the application. NodeGeeks, Aaron Russell, and other
+          contributors remain responsible for what they publish.
+        </p>
+      </section>
+
+      <section>
         <h2>Advanced note</h2>
         <p>
           Contributors can run the same Electron window from a clone of the
@@ -221,7 +244,7 @@ npm run dev</code></pre>
     <footer class="site">
       <div class="bar">
         <span>NodeStudio tutorial</span>
-        <span>Meshy is the design assistant</span>
+        <span><a href="terms.html">Terms of use</a> · Most of NodeStudio was developed with Grok</span>
       </div>
     </footer>
   </body>

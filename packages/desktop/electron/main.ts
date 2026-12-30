@@ -515,6 +515,10 @@ function registerIpc(): void {
     applyNativeTheme(parseThemeChoice(choice));
   });
 
+  ipcMain.handle(ipcChannels.quitApp, () => {
+    app.quit();
+  });
+
   ipcMain.handle(ipcChannels.themeSystemDark, async () => {
     await refreshLinuxSystemDark();
     return systemPrefersDark();

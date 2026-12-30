@@ -20,6 +20,7 @@
         <nav>
           <a href="index.html" aria-current="page">Showcase</a>
           <a href="tutorial.html">Tutorial</a>
+          <a href="terms.html">Terms</a>
           <a href="https://github.com/NodeGeeks/node-studio">GitHub</a>
         </nav>
       </div>
@@ -30,9 +31,10 @@
         <h1>Open the app, pick the job, finish one part.</h1>
         <p class="lede">
           NodeStudio is a desktop app for filament prints, resin prints, mill
-          jobs, and laser jobs. Download it, open the window, choose Print,
-          Mill, or Laser, then pick the brand and the model, then slice or
-          generate a path. Meshy is the design assistant.
+          jobs, and laser jobs. Download it, open the window, agree to the
+          terms of use, choose Print, Mill, or Laser, then pick the brand and
+          the model, then slice or generate a path. Meshy is the design
+          assistant.
         </p>
         <div class="downloads" id="download">
           <a href="https://github.com/NodeGeeks/node-studio/releases/tag/latest">
@@ -59,7 +61,8 @@
           confirm. On Linux, mark the AppImage executable, then open it.
           Optional updates start off. After a job is chosen, Updates appears
           in the header. Theme stays on the first-run screen and in the
-          header.
+          header. The first launch asks you to agree to the
+          <a href="terms.html">terms of use</a> before the job picker.
         </p>
         <div class="actions">
           <a class="button solid" href="#download">Download NodeStudio</a>
@@ -389,11 +392,28 @@
       </section>
 
       <section>
+        <h2>Terms of use</h2>
+        <p>
+          NodeStudio is provided as-is, with no warranty. You are responsible
+          for following local, state, and federal law, and for safe use of
+          filament printers, resin printers, CNC mills, and lasers, including
+          materials, ventilation, and machine setup. Filament and resin stay
+          separate. Meshy suggestions are not professional advice. Read the
+          <a href="terms.html">terms of use</a>.
+        </p>
+        <p>
+          Most of NodeStudio was developed with Grok. Grok helped write and
+          revise the application. NodeGeeks, Aaron Russell, and other
+          contributors remain responsible for what they publish.
+        </p>
+      </section>
+
+      <section>
         <h2>Next</h2>
         <p>
-          The tutorial walks through download, open, pick the job, add a
-          model, slice or generate a path, and export. Clone and npm stay in
-          an advanced note.
+          The tutorial walks through download, open, agree to the terms, pick
+          the job, add a model, slice or generate a path, and export. Clone
+          and npm stay in an advanced note.
         </p>
         <div class="actions">
           <a class="button solid" href="tutorial.html">Open the tutorial</a>
@@ -403,7 +423,7 @@
     <footer class="site">
       <div class="bar">
         <span>NodeStudio · window title stays NodeStudio</span>
-        <span>Meshy is the design assistant</span>
+        <span><a href="terms.html">Terms of use</a> · Most of NodeStudio was developed with Grok</span>
       </div>
     </footer>
   </body>

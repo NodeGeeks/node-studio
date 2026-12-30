@@ -13,6 +13,8 @@ describe('machine state first run', () => {
     assert.equal(seedMachineState().job, null);
     assert.equal(seedMachineState().filamentSupports.enabled, false);
     assert.equal(seedMachineState().filamentSupports.thicknessMm, 0.4);
+    assert.equal(seedMachineState().termsAcceptedVersion, null);
+    assert.equal(fresh.termsAcceptedVersion, null);
   });
 
   it('keeps a chosen job across launches and does not ask again', () => {
